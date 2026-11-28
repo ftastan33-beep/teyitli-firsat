@@ -46,7 +46,7 @@ AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağu
          "Eylül", "Ekim", "Kasım", "Aralık"]
 # Bu klasörlerin altındaki sayfaları yalnızca bu betik üretir; artık üretilmeyen sayfalar silinir
 YONETILEN = ("indirimler", "kacirilmaz-firsatlar", "cok-satanlar", "kuponlar", "hakkinda", "fiyat-karsilastirma", "kampanyalar",
-             "rapor")
+             "rapor", "marka")
 
 # Kategoriye özgü kısa tanıtımlar (Google'ın sayfayı ayırt etmesi için her sayfada farklı metin)
 KAT_METIN = {
@@ -459,6 +459,7 @@ def alt_bloklar(tum_kat, tum_mag, aktif):
 {link_listesi(tum_kat, aktif)}
 <h2>Mağazaya göre indirimler</h2>
 {link_listesi(tum_mag, aktif)}
+{("<h2>Markalara göre indirimler</h2>" + link_listesi(MARKA_LINKLER, aktif)) if MARKA_LINKLER else ""}
 </section>
 <section class="seo-blok">
 <h2>{AD} indirimleri nasıl kontrol ediyor?</h2>
@@ -495,6 +496,9 @@ def sayfa_html(s, n, tum_kat, tum_mag, guncelleme, v, tv):
                                         "url": SITE + urun_yolu(u) if urun_yolu(u).startswith("/u/") else SITE + "/",
                                         "name": u["baslik"]}
                                        for i, u in enumerate(gosterilen)]})
+    sss = s.get("sss") if n == 1 else None
+    if sss:
+        ld.append(sss_ld(sss))
     ek_head = ""
     if n > 1:
         ek_head += f'<link rel="prev" href="{SITE + sayfa_yolu(s["yol"], n - 1)}">\n'
@@ -518,7 +522,7 @@ def sayfa_html(s, n, tum_kat, tum_mag, guncelleme, v, tv):
 {ust_blok}{bos}<div class="izgara">{kartlar}</div>
 {sayfa_gezinti(s["yol"], n, toplam)}
 <p class="seo-tumu"><a class="dugme turuncu" href="/">Tüm fırsatları ve fiyat geçmişlerini gör</a></p>
-{s.get("alt_ek", "")}{alt_bloklar(tum_kat, tum_mag, s["yol"])}"""
+{s.get("rehber", "") if n == 1 else ""}{sss_html(sss) if sss else ""}{s.get("alt_ek", "")}{alt_bloklar(tum_kat, tum_mag, s["yol"])}"""
     return cerceve(baslik, aciklama, url, govde, ld, v, tv, ek_head)
 
 
@@ -684,7 +688,9 @@ def kampanyalar_html(kampanyalar, kupon_magaza, kupon_yol, dusus_magaza, mag_yol
             zaman = tarih_gun(k["bas"], yg)
         else:
             zaman = f"{tarih_gun(k['bas'], datetime.fromisoformat(k['bas']).year != yil)} – {tarih_gun(k['bit'], yg)}"
-        return (f'<li><b>{e(k["ad"])}</b> <time datetime="{e(k["bas"])}">{e(zaman)}</time>'
+        ad_ = k["ad"] + (f" {k['bas'][:4]}" if datetime.fromisoformat(k["bas"]).year != yil else "")
+        ad_html = (f'<a href="{kampanya_yolu(k)}">{e(ad_)}</a>' if kampanya_sayfasi_uygun(k, an) else e(ad_))
+        return (f'<li><b>{ad_html}</b> <time datetime="{e(k["bas"])}">{e(zaman)}</time>'
                 + (f' <span>· {e(k["not"])}</span>' if k["not"] else "") + "</li>")
     takvim = ""
     if suren:
@@ -1352,6 +1358,333 @@ def _uretici_ozeti():
 URETICI = _uretici_ozeti()
 
 
+
+# ---------- SEO ekleri: kategori rehberi + SSS, marka sayfaları, kampanya sayfaları ----------
+# Kategori rehberi: (alırken dikkat edilecekler, fiyat ne zaman düşer). Genel alışveriş bilgisi; veri iddiası içermez.
+KAT_REHBER = {
+    "kitap": ("Aynı kitabın farklı yayınevi baskıları ve ciltli/karton kapak seçenekleri ayrı ürün sayılır; karşılaştırırken "
+              "ISBN, baskı ve sayfa sayısına bakın. Soru bankası ve test kitaplarında basım yılı önemlidir: eski baskı ucuz "
+              "olsa da güncel müfredata uymayabilir.",
+              "Kitaplarda fiyatlar genelde yayınevi kampanyalarında, okul dönemi öncesinde ve Kasım indirimlerinde düşer; "
+              "kitap kampanyaları sık olduğu için acil değilse birkaç gün beklemek çoğu zaman işe yarar."),
+    "ayakkabi": ("Ayakkabıda fiyat çoğu zaman numaraya göre değişir; düşük fiyat yalnızca birkaç numarada geçerli olabilir. "
+                 "Model kodunu (ör. renk/stil kodu) kullanarak aynı ürünü mağazalar arasında karşılaştırın, iade ve değişim "
+                 "koşullarını kontrol edin.",
+                 "Spor ve günlük ayakkabılarda büyük düşüşler genelde sezon sonu indirimlerinde, Kasım indirimlerinde ve yeni "
+                 "renk/model çıktığında eski modellerde görülür."),
+    "giyim": ("Giyimde aynı ürün beden ve renge göre farklı fiyatlanabilir; listedeki fiyat sizin bedeninizde geçerli olmayabilir. "
+              "Kumaş içeriğini ve beden tablosunu kontrol edin; mağazalar arası farkı model kodu ile karşılaştırın.",
+              "Giyimde fiyatlar en çok sezon sonu (Ocak ve Temmuz civarı) indirimlerinde ve Kasım indirimlerinde düşer."),
+    "kozmetik": ("Kozmetikte aynı ürünün ml/gram farkı birim fiyatı değiştirir; karşılaştırırken hacme bakın. Parfüm ve cilt "
+                 "bakımında orijinallik önemlidir: yetkili satıcı ya da mağazanın kendi satışını tercih edin, son kullanma "
+                 "tarihini kontrol edin.",
+                 "Kozmetik ve parfümde fiyatlar özellikle Kasım indirimlerinde, Sevgililer Günü, Anneler Günü ve yılbaşı "
+                 "dönemlerinde düşer; set ürünler bu dönemlerde öne çıkar."),
+    "bakim": ("Şampuan, tıraş ve kişisel bakım ürünlerinde çoklu paketler birim fiyatı düşürebilir; adet ve ml başına fiyatı "
+              "karşılaştırın. Tıraş makinesi gibi cihazlarda garanti ve yedek başlık fiyatını da hesaba katın.",
+              "Kişisel bakımda fiyatlar dönemsel kampanyalarda ve market/kozmetik mağazalarının indirim günlerinde düşer."),
+    "elektronik": ("Telefon, televizyon ve kulaklıkta aynı adla satılan farklı sürümler (hafıza, renk, ithalatçı/distribütör "
+                   "garantisi) fiyatı değiştirir; karşılaştırırken model numarasına ve garanti türüne bakın.",
+                   "Elektronikte fiyatlar genelde yeni model tanıtımlarından sonra eski modelde, Kasım indirimlerinde ve "
+                   "yılbaşı döneminde düşer."),
+    "spor": ("Spor ekipmanında ve sporcu gıdasında (protein tozu, kreatin) gram başına fiyatı ve son kullanma tarihini "
+             "karşılaştırın; sporcu gıdalarında ithalatçı/yetkili satıcı bilgisine bakın.",
+             "Spor ürünlerinde fiyatlar Ocak (yeni yıl hedefleri), sezon geçişleri ve Kasım indirimlerinde düşer."),
+    "aksesuar": ("Çanta, saat, gözlük ve takıda aynı model farklı renklerde farklı fiyatlanabilir; orijinallik ve garanti "
+                 "belgesini kontrol edin.",
+                 "Aksesuarlarda fiyatlar Sevgililer Günü, Anneler Günü, yılbaşı ve sezon sonu indirimlerinde düşer."),
+    "beyaz": ("Beyaz eşya ve küçük ev aletlerinde enerji sınıfı, kapasite ve garanti süresi fiyat kadar önemlidir. Kurulum ve "
+              "teslimat ücretini, eski cihaz değişim kampanyalarını da hesaba katın.",
+              "Beyaz eşyada fiyatlar genelde Kasım indirimlerinde, yılbaşı öncesinde ve markaların dönemsel kampanyalarında düşer."),
+    "bilgisayar": ("Dizüstü bilgisayar ve donanımda işlemci nesli, RAM, depolama ve ekran özellikleri aynı adlı modelleri "
+                   "birbirinden ayırır; karşılaştırırken tam model koduna bakın.",
+                   "Bilgisayar ve donanımda fiyatlar okul dönemi, Kasım indirimleri ve yeni nesil ürünlerin çıkışından sonra düşer."),
+    "saglik": ("Sağlık ürünlerinde (vitamin, takviye, ölçüm cihazı) son kullanma tarihine ve ürünün yetkili satıcıdan "
+               "gelip gelmediğine dikkat edin. Bu sayfa fiyat bilgisi verir; sağlıkla ilgili kararlar için hekiminize danışın.",
+               "Sağlık ve takviye ürünlerinde fiyatlar dönemsel kampanyalarda ve çoklu paket indirimlerinde düşer."),
+    "hobi": ("Hobi ürünlerinde set içeriği (parça sayısı, aksesuarlar) fiyatı değiştirir; karşılaştırırken paket içeriğine bakın.",
+             "Hobi ürünlerinde fiyatlar yılbaşı, Kasım indirimleri ve yarıyıl tatili öncesinde düşer."),
+    "kirtasiye": ("Kırtasiyede adet ve paket boyutu birim fiyatı belirler; aynı ürünün tekli ve çoklu paketlerini karşılaştırın.",
+                  "Kırtasiyede fiyatlar okula dönüş (Ağustos–Eylül) ve yarıyıl dönemlerinde hareketlenir."),
+    "bebek": ("Bebek bezi ve mamada beden/numara ve paket adedi birim fiyatı değiştirir; adet başına fiyatı karşılaştırın. "
+              "Oyuncaklarda yaş uyarısına ve güvenlik işaretlerine dikkat edin.",
+              "Bebek ürünlerinde fiyatlar dönemsel kampanyalarda ve çoklu paket indirimlerinde düşer; oyuncaklarda yılbaşı "
+              "ve Kasım indirimleri öne çıkar."),
+    "oyun": ("Konsol ve oyunlarda fiziksel/dijital sürüm, bölge ve Türkçe dil desteği fiyatı değiştirir; ürün açıklamasını "
+             "kontrol edin.",
+             "Oyun ve konsollarda fiyatlar Kasım indirimlerinde, yılbaşında ve yeni oyunların çıkışından birkaç ay sonra düşer."),
+    "gida": ("Gıda ve içecekte gram/litre başına fiyatı ve son kullanma tarihini karşılaştırın; çoklu paketler her zaman "
+             "daha ucuz değildir.",
+             "Gıdada fiyatlar market kampanyalarında ve çoklu alım indirimlerinde düşer; genel enflasyon nedeniyle uzun "
+             "süre beklemek her zaman avantajlı değildir."),
+    "oto": ("Oto aksesuar, lastik ve scooterda uyumluluk (araç modeli, ebat) ve garanti en önemli kontrollerdir; lastikte "
+            "üretim tarihine bakın.",
+            "Lastik ve oto ürünlerinde fiyatlar mevsim geçişlerinden önce (yaz/kış lastiği) ve Kasım indirimlerinde hareketlenir."),
+    "yapi": ("El aletleri ve bahçe ürünlerinde akü/şarj cihazının pakete dahil olup olmadığı fiyatı ciddi değiştirir; "
+             "karşılaştırırken set içeriğine bakın.",
+             "Yapı market ve bahçe ürünlerinde fiyatlar bahar ve sezon sonu kampanyalarında düşer."),
+    "evcil": ("Mama ve kumda kilogram başına fiyatı karşılaştırın; büyük paketler genelde daha avantajlıdır ama son kullanma "
+              "tarihine dikkat edin.",
+              "Evcil hayvan ürünlerinde fiyatlar dönemsel kampanyalarda ve çoklu paket indirimlerinde düşer."),
+    "temizlik": ("Deterjan ve kâğıt ürünlerinde yıkama/rulo/yaprak başına fiyatı karşılaştırın; büyük paketler her zaman "
+                 "ucuz değildir.",
+                 "Temizlik ve kâğıt ürünlerinde fiyatlar market kampanyalarında ve çoklu alım indirimlerinde düşer."),
+    "ev": ("Mutfak gereçleri, ev tekstili ve mobilyada ölçü, malzeme ve set içeriği aynı adlı ürünleri ayırır; mobilyada "
+           "kurulum ve teslimat koşullarını kontrol edin.",
+           "Ev ve mutfak ürünlerinde fiyatlar Kasım indirimleri, yılbaşı, Anneler Günü ve sezon sonu kampanyalarında düşer."),
+}
+
+# Marka sayfaları: (görünen ad, başlığın başında aranacak yazımlar). Kitap kategorisi markaya bölünmez.
+MARKALAR = [
+    ("Adidas", ["adidas"]), ("Nike", ["nike"]), ("Puma", ["puma"]), ("Asics", ["asics"]), ("New Balance", ["new balance"]),
+    ("Skechers", ["skechers"]), ("Converse", ["converse"]), ("Vans", ["vans"]), ("Reebok", ["reebok"]),
+    ("Under Armour", ["under armour"]), ("Hummel", ["hummel"]), ("Kinetix", ["kinetix"]), ("Lumberjack", ["lumberjack"]),
+    ("Salomon", ["salomon"]), ("Columbia", ["columbia"]), ("Crocs", ["crocs"]), ("Slazenger", ["slazenger"]),
+    ("Mavi", ["mavi"]), ("Koton", ["koton"]), ("U.S. Polo Assn.", ["u.s. polo", "us polo"]), ("Lacoste", ["lacoste"]),
+    ("Tommy Hilfiger", ["tommy hilfiger"]), ("Calvin Klein", ["calvin klein"]), ("Levi's", ["levi's", "levis"]),
+    ("Penti", ["penti"]), ("DeFacto", ["defacto"]), ("Pierre Cardin", ["pierre cardin"]), ("Colin's", ["colin's"]),
+    ("Samsung", ["samsung"]), ("Apple", ["apple", "iphone", "ipad", "airpods", "macbook"]), ("Xiaomi", ["xiaomi", "redmi"]),
+    ("Huawei", ["huawei"]), ("Honor", ["honor"]), ("Sony", ["sony"]), ("Lenovo", ["lenovo"]), ("Asus", ["asus"]),
+    ("HP", ["hp"]), ("MSI", ["msi"]), ("Logitech", ["logitech"]), ("JBL", ["jbl"]), ("TCL", ["tcl"]), ("LG", ["lg"]),
+    ("Casper", ["casper"]), ("Nintendo", ["nintendo"]), ("Philips", ["philips"]), ("Braun", ["braun"]),
+    ("Dyson", ["dyson"]), ("Roborock", ["roborock"]), ("Dreame", ["dreame"]), ("Bosch", ["bosch"]), ("Grundig", ["grundig"]),
+    ("Tefal", ["tefal"]), ("Arzum", ["arzum"]), ("Karaca", ["karaca"]), ("English Home", ["english home"]),
+    ("Madame Coco", ["madame coco"]), ("Yataş", ["yataş", "yatas"]), ("Avène", ["avene", "avène", "eau thermale avene"]),
+    ("La Roche-Posay", ["la roche-posay", "la roche posay"]), ("Bioderma", ["bioderma"]), ("Vichy", ["vichy"]),
+    ("CeraVe", ["cerave"]), ("Neutrogena", ["neutrogena"]), ("Garnier", ["garnier"]), ("Nivea", ["nivea"]),
+    ("L'Oréal Paris", ["l'oreal", "l'oréal", "loreal"]), ("Maybelline", ["maybelline"]), ("Flormar", ["flormar"]),
+    ("Kérastase", ["kerastase", "kérastase"]), ("Sebamed", ["sebamed"]), ("Eucerin", ["eucerin"]), ("Clinique", ["clinique"]),
+    ("Estée Lauder", ["estee lauder", "estée lauder"]), ("Giorgio Armani", ["giorgio armani", "armani"]),
+    ("Burberry", ["burberry"]), ("Givenchy", ["givenchy"]), ("Versace", ["versace"]), ("Yves Rocher", ["yves rocher"]),
+    ("Gillette", ["gillette"]), ("Züber", ["züber", "zuber"]), ("Nutraxin", ["nutraxin"]), ("Molfix", ["molfix"]),
+    ("Lego", ["lego"]), ("Stanley", ["stanley"]), ("Casio", ["casio"]),
+]
+MARKA_ESIK = 15          # bu kadar ürünü olmayan markaya sayfa açılmaz
+MARKA_BLOK = 30          # sayfaların altındaki "Markalara göre indirimler" listesinde en fazla marka
+MARKA_LINKLER = []       # main() doldurur; alt_bloklar() okur
+
+
+def _marka_desenleri():
+    d = []
+    for ad, yazimlar in MARKALAR:
+        for y in yazimlar:
+            d.append((kucuk(y), ad))
+    return sorted(d, key=lambda x: -len(x[0]))   # uzun yazım önce (new balance > ...)
+
+
+_MARKA_DESEN = None
+
+
+def marka_slug(ad):
+    """Marka sayfası adresi: aksanlı harfler sadeleşir (Avène → avene, Kérastase → kerastase, L'Oréal → l-oreal)."""
+    import unicodedata
+    s = unicodedata.normalize("NFKD", kucuk(ad).translate(_TR_HARF))
+    return slug("".join(c for c in s if not unicodedata.combining(c)))
+
+
+def marka_bul(u):
+    """Ürün başlığının ilk kelimelerinden bilinen markayı bulur; bulamazsa None. Kitaplar markaya bağlanmaz."""
+    global _MARKA_DESEN
+    if (u.get("kategori") or "") == "kitap":
+        return None
+    if _MARKA_DESEN is None:
+        _MARKA_DESEN = _marka_desenleri()
+    b = " " + " ".join(kucuk(u.get("baslik")).split()) + " "
+    bas = b[:60]
+    for y, ad in _MARKA_DESEN:
+        i = bas.find(" " + y)
+        if 0 <= i <= 1 and bas[i + 1 + len(y):i + 2 + len(y)] in (" ", "-", ",", ""):
+            return ad
+    return None
+
+
+def sss_html(sss, baslik="Sık sorulan sorular"):
+    if not sss:
+        return ""
+    return ('<section class="seo-blok seo-sss"><h2>' + e(baslik) + "</h2>" + "".join(
+        f"<h3>{e(s)}</h3><p>{e(c)}</p>" for s, c in sss) + "</section>")
+
+
+def sss_ld(sss):
+    return {"@context": "https://schema.org", "@type": "FAQPage",
+            "mainEntity": [{"@type": "Question", "name": s, "acceptedAnswer": {"@type": "Answer", "text": c}}
+                           for s, c in sss]}
+
+
+def magaza_dagilimi(ls, en_fazla=3):
+    say = {}
+    for u in ls:
+        ad = u.get("magaza_ad") or u.get("magaza")
+        if ad:
+            say[ad] = say.get(ad, 0) + 1
+    return sorted(say.items(), key=lambda x: -x[1])[:en_fazla]
+
+
+def sonraki_kampanya_metni(kmp):
+    gelen = [k for k in kmp if not k["suruyor"]]
+    suren = [k for k in kmp if k["suruyor"]]
+    p = []
+    if suren:
+        p.append(f"Şu an {suren[0]['ad']} sürüyor (son gün {tarih_gun(suren[0]['bit'])}).")
+    if gelen:
+        p.append(f"Sıradaki dönem {gelen[0]['ad']}: {tarih_gun(gelen[0]['bas'])}.")
+    return " ".join(p)
+
+
+def kategori_sss(ad, k, ls, nd, ucuz_sayi, kmp):
+    dag = magaza_dagilimi(ls)
+    rehber = KAT_REHBER.get(k)
+    sss = [(f"{ad} indirimleri gerçek mi?",
+            f"{AD} bu kategoride {len(ls)} ürünün fiyatını takip ediyor; şu an "
+            + (f"{nd} üründe ürünün kendi fiyat geçmişine göre gerçek fiyat düşüşü var. " if nd else
+               "fiyat geçmişine göre ölçülmüş bir düşüş yok. ") + KURAL_KISA)]
+    if dag:
+        sss.append((f"{ad} ürünlerinde en çok fırsat hangi mağazada?",
+                    "Takip edilen ürün sayısına göre: " + ", ".join(f"{m} ({n} ürün)" for m, n in dag) + ". "
+                    + (f"{ucuz_sayi} ürün, karşılaştırılan mağazaların en ucuzunda satılıyor; ürün sayfasında mağazaların "
+                       "fiyatları yan yana görünür." if ucuz_sayi else
+                       "Aynı ürün başka mağazada da bulunduğunda ürün sayfasında fiyatlar yan yana gösterilir.")))
+    if rehber:
+        sss.append((f"{ad} fiyatları ne zaman düşer?", rehber[1] + (" " + sonraki_kampanya_metni(kmp) if kmp else "")))
+    sss.append((f"{ad} fiyatı düşünce nasıl haber alırım?",
+                f"Gerçek fiyat düşüşleri {AD} Telegram kanalında paylaşılır; ürünü favorilere ekleyerek {AD}'da da "
+                "takip edebilirsiniz. Satın almadan önce mağazadaki son fiyatı kontrol edin."))
+    return sss
+
+
+def rehber_html(ad, k):
+    r = KAT_REHBER.get(k)
+    if not r:
+        return ""
+    return f'<section class="seo-blok"><h2>{e(ad)} alırken nelere dikkat etmeli?</h2><p>{e(r[0])}</p></section>'
+
+
+# Kampanya sayfaları (/kampanyalar/<ad>-<yıl>/): süren ve yakında başlayacak dönemler
+KMP_ON_GUN = 45          # başlangıcına bu kadar gün kalan kampanyaya sayfa açılır
+KMP_IPUCU = {
+    "yilbasi": "Yılbaşı döneminde hediye kategorileri (parfüm, kozmetik setleri, elektronik, oyuncak) öne çıkar. Kargo "
+               "yoğunluğu nedeniyle yılbaşından önce teslim almak istediğiniz ürünleri erken sipariş edin.",
+    "kasim": "Kasım indirimlerinde (Black Friday dahil) bazı ürünlerin fiyatı kampanyadan hemen önce yükseltilip “indirim” diye "
+             "sunulabilir. Bu yüzden mağazanın üstü çizili fiyatına değil, ürünün fiyat geçmişine bakın.",
+    "sevgililer": "Sevgililer Günü'nde parfüm, takı, saat ve kozmetik setlerinde kampanyalar yoğunlaşır; teslimat tarihini "
+                  "14 Şubat'tan önceye göre seçin.",
+    "anneler": "Anneler Günü öncesinde kozmetik, parfüm, küçük ev aletleri ve aksesuarlarda kampanyalar artar; set ürünlerde "
+               "içerik ve birim fiyatı karşılaştırın.",
+    "babalar": "Babalar Günü öncesinde tıraş makineleri, saat, elektronik ve giyimde kampanyalar artar.",
+    "11-11": "11.11 tek günlük bir indirim günüdür; sepet kuponları ve saatli fırsatlar öne çıkar. Ürünün önceki fiyatını "
+             "fiyat geçmişinden kontrol edin.",
+}
+
+
+def kampanya_yolu(k):
+    return f"/kampanyalar/{slug(k['ad'])}-{k['bas'][:4]}/"
+
+
+def kampanya_sayfasi_uygun(k, an):
+    return k["suruyor"] or k["b"] - an <= KMP_ON_GUN * GUN
+
+
+def kampanya_ipucu(k):
+    s = slug(k["ad"])
+    for on, metin in KMP_IPUCU.items():
+        if s.startswith(on):
+            return metin
+    return ""
+
+
+def kampanya_sayfasi_html(k, kac_urunler, kupon_magaza, kupon_yol, an, guncelleme, v, tv, tum_kat, tum_mag):
+    yil = k["bas"][:4]
+    ad = k["ad"]
+    yol = kampanya_yolu(k)
+    url = SITE + yol
+    bas_y, bit_y = tarih_gun(k["bas"], True), tarih_gun(k["bit"], True)
+    tarih = bas_y if k["bas"] == k["bit"] else f"{bas_y} – {bit_y}"
+    if k["suruyor"]:
+        durum = f"{ad} şu an sürüyor; son gün {bit_y}."
+    else:
+        kalan = max(1, math.ceil((k["b"] - an) / GUN))
+        durum = f"{ad} {bas_y} tarihinde başlıyor ({kalan} gün kaldı)."
+    h1 = f"{ad} {yil}: Tarihler, Kuponlar ve Gerçek İndirimler"
+    baslik = ilk_uygun([f"{ad} {yil}: Ne Zaman, Hangi Ürünler Gerçekten İndirimde? | {AD}",
+                        f"{ad} {yil}: Tarihler ve Gerçek İndirimler | {AD}", f"{ad} {yil} | {AD}"], 70)
+    aciklama = ilk_uygun([f"{ad} {yil} tarihleri ({tarih}), mağazaların kupon kodları ve fiyatı gerçekten düşen ürünler. "
+                          "İndirim, ürünün fiyat geçmişine göre ölçülür.",
+                          f"{ad} {yil} tarihleri ({tarih}), kupon kodları ve gerçek indirimler."], 160)
+    kirinti = [("Ana sayfa", "/"), ("Kampanyalar", "/kampanyalar/"), (f"{ad} {yil}", yol)]
+    ipucu = kampanya_ipucu(k)
+    urunler = kac_urunler[:24]
+    liste = ""
+    if urunler:
+        liste = (f'<section class="seo-blok seo-ust"><h2>Şu an fiyatı gerçekten düşen ürünler</h2>'
+                 f'<p>{AD}\'nun kendi fiyat kayıtlarına göre en çok düşen ürünler; liste her saat yenilenir.</p></section>'
+                 f'<div class="izgara">{"".join(kart(u) for u in urunler)}</div>'
+                 '<p class="seo-tumu"><a class="dugme turuncu" href="/kacirilmaz-firsatlar/">Tüm kaçırılmaz fırsatlar</a></p>')
+    kpn = ""
+    if kupon_magaza:
+        kpn = ('<section class="seo-blok"><h2>Mağazaların güncel kupon kodları</h2><ul class="seo-linkler">' + "".join(
+            f'<li><a href="{kupon_yol[m]}">{e(m)}: {len(l)} kod</a></li>'
+            for m, l in sorted(kupon_magaza.items(), key=lambda x: -len(x[1])) if m in kupon_yol) + "</ul></section>")
+    sss = [(f"{ad} {yil} ne zaman?", f"{ad} {yil}: {tarih}. " + durum),
+           ((f"{ad} gerçek mi?" if kucuk(ad).endswith("indirimleri") else f"{ad} indirimleri gerçek mi?"),
+            "Kampanya dönemlerinde mağazaların gösterdiği indirimin hepsi gerçek değildir. " + KURAL_KISA
+            + f" {AD} yalnızca ürünün kendi fiyat geçmişine göre düşen fiyatları “gerçek indirim” olarak işaretler."),
+           (f"{ad} döneminde en iyi fiyatı nasıl yakalarım?",
+            (ipucu + " " if ipucu else "") + "Ürün sayfasında aynı ürünün diğer mağazalardaki fiyatlarına bakın ve "
+            f"fiyat düştüğünde haber almak için {AD} Telegram kanalına katılın.")]
+    ld = [kirinti_ld(kirinti),
+          {"@context": "https://schema.org", "@type": "CollectionPage", "name": h1, "description": aciklama, "url": url,
+           "inLanguage": "tr-TR", "dateModified": iso(guncelleme),
+           "isPartOf": {"@type": "WebSite", "name": AD, "url": SITE + "/"}},
+          sss_ld(sss)]
+    govde = f"""<nav class="seo-yol" aria-label="Sayfa yolu">{kirinti_html(kirinti, yol)}</nav>
+<h1>{e(h1)}</h1>
+<p class="seo-giris">{e(durum)} Bu sayfada {e(ad)} döneminin tarihleri, mağazaların şu an geçerli kupon kodları ve {AD}'nun fiyat geçmişine göre gerçekten ucuzlayan ürünler yer alır. {e(ipucu)}</p>
+<p class="seo-zaman">Son güncelleme: {tarih_yazi(guncelleme)} · Tarihler: {e(tarih)}</p>
+{liste}{kpn}{sss_html(sss)}
+<p class="seo-tumu"><a class="dugme ikincil" href="/kampanyalar/">Tüm kampanya takvimi</a></p>
+{alt_bloklar(tum_kat, tum_mag, yol)}"""
+    return cerceve(baslik, aciklama, url, govde, ld, v, tv)
+
+
+def marka_dizini_html(marka_sayfa, guncelleme, v, tv, tum_kat, tum_mag):
+    yol = "/marka/"
+    url = SITE + yol
+    baslik = f"Markalara Göre İndirimler ve En Ucuz Fiyatlar | {AD}"
+    aciklama = kisalt(f"Markalara göre indirimler: {len(marka_sayfa)} markanın tüm mağazalardaki ürünleri, gerçek fiyat "
+                      "düşüşleri ve en ucuz mağaza. İndirim, ürünün fiyat geçmişine göre ölçülür.", 160)
+    kirinti = [("Ana sayfa", "/"), ("Markalar", yol)]
+    liste = '<ul class="seo-linkler">' + "".join(
+        f'<li><a href="{x["yol"]}">{e(x["kisa"])} ({len(x["urunler"])})</a></li>' for x in marka_sayfa) + "</ul>"
+    ld = [kirinti_ld(kirinti),
+          {"@context": "https://schema.org", "@type": "CollectionPage", "name": "Markalara Göre İndirimler",
+           "description": aciklama, "url": url, "inLanguage": "tr-TR", "dateModified": iso(guncelleme),
+           "isPartOf": {"@type": "WebSite", "name": AD, "url": SITE + "/"}}]
+    govde = f"""<nav class="seo-yol" aria-label="Sayfa yolu">{kirinti_html(kirinti, yol)}</nav>
+<h1>Markalara Göre İndirimler</h1>
+<p class="seo-giris">Bir markanın Trendyol, Hepsiburada, Amazon, n11 ve diğer mağazalardaki ürünleri tek sayfada: fiyatı gerçekten düşenler önce, aynı ürün başka mağazada daha ucuzsa en ucuz mağaza. Parantez içindeki sayı, {AD}'nun o markada takip ettiği ürün sayısıdır.</p>
+<p class="seo-zaman">Son güncelleme: {tarih_yazi(guncelleme)} · {len(marka_sayfa)} marka</p>
+<section class="seo-blok seo-ust">{liste}</section>
+{alt_bloklar(tum_kat, tum_mag, yol)}"""
+    return cerceve(baslik, aciklama, url, govde, ld, v, tv)
+
+
+def kars_tekillestir(ls):
+    """Aynı ürünün farklı mağazalardaki kayıtları karşılaştırma listesinde bir kez görünsün
+    (ilk görülen, yani sıralamada önde olan kalır)."""
+    gor, sonuc = set(), []
+    for u in ls:
+        k = u.get("_k") or {}
+        a1 = tuple(sorted((str(x.get("m") or x.get("mk") or "").lower(), round(x["f"])) for x in k.get("l") or []))
+        a2 = urun_kisa_ad(u.get("baslik"))
+        if (a1 and a1 in gor) or a2 in gor:
+            continue
+        if a1:
+            gor.add(a1)
+        gor.add(a2)
+        sonuc.append(u)
+    return sonuc
+
+
 def gerek_yok():
     """Ana sayfada SEO bloğu duruyor ve sitemap son 55 dakikada yenilendiyse çalışmaya gerek yok."""
     try:
@@ -1393,6 +1726,7 @@ def main():
     tv = surum(r"tema\.css\?v=([\w.\-]+)", "")
     d_ = datetime.fromtimestamp(guncelleme, TR)
     ay = f"{AYLAR[d_.month - 1]} {d_.year}"
+    kmp = kampanyalari_oku(an)
 
     def en_buyuk(ls):
         o = max((oran(u) for u in ls), default=0)
@@ -1457,6 +1791,7 @@ def main():
             "aciklama": aciklama_sec(f"{ad} indirimleri ve en ucuz fiyatlar" if ucuz_var
                                      else f"{ad} indirimleri ve fiyat düşüşleri", len(ls), nd, o),
             "giris": giris, "urunler": ls, "ust": [("İndirimler", "/indirimler/")],
+            "rehber": rehber_html(ad, k), "sss": kategori_sss(ad, k, ls, nd, len(ucuzlar), kmp),
         })
 
     mag_sayfa = []
@@ -1522,6 +1857,52 @@ def main():
               "urunler": tum}
 
     mag_yol = {s["magaza_ad"]: s["yol"] for s in mag_sayfa}
+
+    # marka sayfaları (/marka/<marka>/): bilinen markaların tüm mağazalardaki ürünleri
+    marka_urun = {}
+    for u in urunler:
+        m = marka_bul(u)
+        if m:
+            marka_urun.setdefault(m, []).append(u)
+    marka_sayfa = []
+    for m, ls in sorted(marka_urun.items(), key=lambda x: -len(x[1])):
+        if len(ls) < MARKA_ESIK:
+            continue
+        ls = sirala(ls)
+        en, o = en_buyuk(ls)
+        nd = dusen_sayisi(ls)
+        dag = magaza_dagilimi(ls, 5)
+        kars_n = sum(1 for u in ls if u.get("_k") and u["_k"]["tutarli"] and u["_k"]["anlamli"])
+        kats = magaza_dagilimi([{"magaza_ad": baslik_hali(u.get("kategori_ad") or "")} for u in ls], 3)
+        sss = [(f"{m} indirimleri gerçek mi?",
+                f"{AD} {m} markasının {len(ls)} ürününü takip ediyor; şu an "
+                + (f"{nd} üründe ürünün kendi fiyat geçmişine göre gerçek fiyat düşüşü var. " if nd else
+                   "fiyat geçmişine göre ölçülmüş bir düşüş yok. ") + KURAL_KISA),
+               (f"{m} ürünleri en ucuz hangi mağazada?",
+                ("Takip edilen ürün sayısına göre: " + ", ".join(f"{a} ({n} ürün)" for a, n in dag) + ". " if dag else "")
+                + (f"{kars_n} {m} ürününde mağazalar arasında fiyat farkı bulundu; ürün sayfasında en ucuz mağaza "
+                   "ve diğer mağazaların fiyatı yan yana görünür." if kars_n else
+                   "Aynı ürün başka mağazada da bulunduğunda ürün sayfasında fiyatlar yan yana gösterilir.")),
+               (f"{m} fiyatı düşünce nasıl haber alırım?",
+                f"Gerçek fiyat düşüşleri {AD} Telegram kanalında paylaşılır; ürünü favorilere ekleyerek {AD}'da da "
+                "takip edebilirsiniz.")]
+        marka_sayfa.append({
+            "yol": f"/marka/{marka_slug(m)}/", "kisa": m, "h1": f"{m} İndirimleri ve En Ucuz Fiyatlar",
+            "title": (lambda ek, m=m: ilk_uygun([f"{m} İndirimleri ve En Ucuz Fiyatlar – {ay}{ek} | {AD}",
+                                                 f"{m} İndirimleri ve En Ucuz Fiyatlar{ek} | {AD}",
+                                                 f"{m} İndirimleri{ek} | {AD}"], 70)),
+            "aciklama": aciklama_sec(f"{m} indirimleri ve en ucuz fiyatlar", len(ls), nd, o),
+            "giris": (f"{m} ürünlerinde fiyatı gerçekten düşenler ve en ucuz mağaza. {AD} şu anda "
+                      + (", ".join(a for a, _ in dag[:4]) + " dahil " if dag else "")
+                      + f"{len(dag) if len(dag) < 5 else 'birçok'} mağazada {len(ls)} {m} ürününü takip ediyor"
+                      + (f"; {nd} üründe fiyat düşüşü ölçüldü" if nd else "")
+                      + (f", en büyük düşüş %{o} ile {kisalt(en['baslik'], 70)}." if en else ".")
+                      + (" En çok ürün olan kategoriler: " + ", ".join(a for a, _ in kats) + "." if kats else "")
+                      + " " + KURAL_KISA),
+            "urunler": ls, "ust": [("Markalar", "/marka/")], "sss": sss})
+    MARKA_LINKLER[:] = [{"yol": x["yol"], "kisa": x["kisa"]} for x in marka_sayfa[:MARKA_BLOK]]
+    if len(marka_sayfa) > MARKA_BLOK:
+        MARKA_LINKLER.append({"yol": "/marka/", "kisa": "Tüm markalar"})
     kupon_alt = [{"yol": kupon_yol[ad], "kisa": f"{ad} kuponları", "ad": ad} for ad in
                  sorted(kupon_magaza, key=lambda a: -len(kupon_magaza[a]))]
     kupon_ana = {"yol": "/kuponlar/", "kisa": "İndirim kuponları", "h1": "İndirim Kuponları ve Kupon Kodları",
@@ -1540,7 +1921,8 @@ def main():
     linkler_mag = [{"yol": s["yol"], "kisa": s["kisa"]} for s in mag_sayfa] + \
                   [{"yol": "/indirimler/", "kisa": "Tüm indirimler"}, {"yol": "/kuponlar/", "kisa": "İndirim kuponları"},
                    {"yol": "/fiyat-karsilastirma/", "kisa": "Fiyat karşılaştırma"},
-                   {"yol": "/kampanyalar/", "kisa": "Kampanya takvimi"}]
+                   {"yol": "/kampanyalar/", "kisa": "Kampanya takvimi"}] + \
+                  ([{"yol": "/marka/", "kisa": "Markalar"}] if marka_sayfa else [])
     raporlar = raporlari_oku()
     if raporlar:
         linkler_mag.append({"yol": "/rapor/", "kisa": "Raporlar"})
@@ -1549,8 +1931,8 @@ def main():
     kars_var = [u for u in urunler if u.get("_k")]
     kars_tutarsiz = [u for u in kars_var if not u["_k"]["tutarli"]]
     kars_ayni = [u for u in kars_var if u["_k"]["tutarli"] and not u["_k"]["anlamli"]]
-    kars_uygun = sorted((u for u in kars_var if u["_k"]["tutarli"] and u["_k"]["anlamli"]),
-                        key=lambda u: (-u["_k"]["fark"], -u["_k"]["yuzde"], u["id"]))
+    kars_uygun = kars_tekillestir(sorted((u for u in kars_var if u["_k"]["tutarli"] and u["_k"]["anlamli"]),
+                                         key=lambda u: (-u["_k"]["fark"], -u["_k"]["yuzde"], u["id"])))
     kars_kat = {}
     for u in kars_uygun:
         k = u.get("kategori") or "diger"
@@ -1594,7 +1976,7 @@ def main():
             "urunler": ls, "kart": kart_kars, "ust_blok": kars_ust_blok(kl, x["yol"]), "alt_ek": kars_alt_ek(),
             "ust": [("Fiyat karşılaştırma", "/fiyat-karsilastirma/")]})
 
-    sayfalar = [merkez] + ozel + kat_sayfa + mag_sayfa + [kars_ana] + kars_alt
+    sayfalar = [merkez] + ozel + kat_sayfa + mag_sayfa + marka_sayfa + [kars_ana] + kars_alt
     yollar = set()        # liste sayfalarının ilk sayfası
     yazilan = {}          # url → (öncelik)
     for s in sayfalar:
@@ -1608,11 +1990,20 @@ def main():
 
     # kampanya takvimi
     dusus_magaza = {ad: dusen_sayisi(ls) for ad, ls in magazalar.items()}
-    kmp = kampanyalari_oku(an)
     kmp_html, kmp_suren, kmp_gelen = kampanyalar_html(kmp, kupon_magaza, kupon_yol, dusus_magaza, mag_yol, an, guncelleme,
                                                       v, tv, linkler_kat, linkler_mag, ay)
     yaz("/kampanyalar/", kmp_html)
     yazilan["/kampanyalar/"] = "0.7"
+    for k in kmp:
+        if kampanya_sayfasi_uygun(k, an):
+            yaz(kampanya_yolu(k), kampanya_sayfasi_html(k, kac, kupon_magaza, kupon_yol, an, guncelleme, v, tv,
+                                                         linkler_kat, linkler_mag))
+            yazilan[kampanya_yolu(k)] = "0.7"
+
+    # marka dizini
+    if marka_sayfa:
+        yaz("/marka/", marka_dizini_html(marka_sayfa, guncelleme, v, tv, linkler_kat, linkler_mag))
+        yazilan["/marka/"] = "0.6"
 
     kupon_mag_link = [{"yol": k["yol"], "kisa": k["kisa"]} for k in kupon_alt]
     yaz("/kuponlar/", kupon_sayfasi_html(kupon_ana, kuponlar, linkler_kat, linkler_mag, kupon_mag_link, guncelleme, v, tv))
