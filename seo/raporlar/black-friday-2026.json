@@ -1,0 +1,346 @@
+{
+ "kimlik": "black-friday-2026",
+ "surum": 1,
+ "baslik": null,
+ "olusturma": 1795887126,
+ "veri_zamani": 1795886422,
+ "parametreler": {
+  "baz_bas": 1793480400,
+  "baz_son": 1795467599,
+  "pencere_bas": 1795467600,
+  "pencere_son": 1795899599,
+  "bf_gunu": 1795770000,
+  "bf_gunu_son": 1795813199,
+  "pencere_en_az_okuma": 2,
+  "baz_en_az_saat": 72,
+  "en_az_kayit": 3,
+  "baz_en_az_okuma": 2,
+  "esik_yuzde": 5,
+  "zam_gun": 14,
+  "zam_once_gun": 7,
+  "zam_yuzde": 5,
+  "grup_en_az": 30,
+  "celiski_saat": 1,
+  "celiski_yuzde": 20,
+  "suphe_kat": 2.0,
+  "denetim_alt": 0.15,
+  "denetim_ust": 8.0
+ },
+ "evren": {
+  "yayindaki_urun": 28510,
+  "gecmisli_urun": 4420,
+  "dislanan": {
+   "az_kayit": 1806,
+   "gec_baslayan": 1605,
+   "onceki_donemde_az_okuma": 53,
+   "pencerede_okuma_yok": 65,
+   "supheli_sicrama": 89,
+   "celiskili_okuma": 31,
+   "denetim_esigi": 0,
+   "elle_ayiklanan": 1
+  },
+  "kohort": 770,
+  "kohort_ilk_kayit": 1788156572
+ },
+ "siniflar": {
+  "dusus": 306,
+  "ayni": 354,
+  "artis": 110
+ },
+ "siniflar_yuzde": {
+  "dusus": 39.7,
+  "ayni": 46.0,
+  "artis": 14.3
+ },
+ "dusus_kovalari": [
+  {
+   "ad": "%5–10",
+   "adet": 111
+  },
+  {
+   "ad": "%10–20",
+   "adet": 136
+  },
+  {
+   "ad": "%20–30",
+   "adet": 34
+  },
+  {
+   "ad": "%30 ve üzeri",
+   "adet": 25
+  }
+ ],
+ "ortanca_dusus": 11.8,
+ "bf_en_dusuk": {
+  "adet": 547,
+  "yuzde": 71.0,
+  "yeni_dip": 281,
+  "yeni_dip_yuzde": 36.5
+ },
+ "zam_sonra_indirim": {
+  "aday": 102,
+  "zam_olan": 6,
+  "adet": 1
+ },
+ "iddia_olcum": {
+  "adet": 21,
+  "iddia_ortanca": 6,
+  "olculen_ortanca": 11.6,
+  "olculen_5_alti": 3,
+  "iddia_olcumu_10_puan_asan": 3
+ },
+ "iddia_kapsam": {
+  "ust_cizili_olan_tum_urun": 1091,
+  "kohortta": 21
+ },
+ "elle_ayiklanan_neden": [
+  "ilk okuma Black Friday fiyatıyla aynı (284,57 TL), aynı gün 549 TL okundu: farklı satıcı/varyant şüphesi"
+ ],
+ "bilesim": {
+  "en_buyuk_magaza": "Trendyol",
+  "en_buyuk_magaza_adet": 513,
+  "en_buyuk_magaza_yuzde": 66.6,
+  "ilk_iki_magaza_yuzde": 92.7,
+  "en_buyuk_kategori_yuzde": 16.8,
+  "magaza_sayisi": 4,
+  "kategori_sayisi": 21
+ },
+ "magazalar": [
+  {
+   "anahtar": "Trendyol",
+   "ad": "Trendyol",
+   "adet": 513,
+   "dusus": 254,
+   "ayni": 209,
+   "artis": 50,
+   "dusus_orani": 49.5,
+   "ortanca_dusus": 11.9
+  },
+  {
+   "anahtar": "Amazon",
+   "ad": "Amazon",
+   "adet": 201,
+   "dusus": 39,
+   "ayni": 125,
+   "artis": 37,
+   "dusus_orani": 19.4,
+   "ortanca_dusus": 10.9
+  },
+  {
+   "anahtar": "n11",
+   "ad": "n11",
+   "adet": 52,
+   "dusus": 10,
+   "ayni": 20,
+   "artis": 22,
+   "dusus_orani": 19.2,
+   "ortanca_dusus": 14.5
+  },
+  {
+   "anahtar": "diger",
+   "ad": "Diğer (her biri 30 üründen az)",
+   "adet": 4,
+   "dusus": 3,
+   "ayni": 0,
+   "artis": 1,
+   "grup_sayisi": 1,
+   "dusus_orani": null,
+   "ortanca_dusus": null
+  }
+ ],
+ "kategoriler": [
+  {
+   "anahtar": "elektronik",
+   "ad": "Telefon, TV & elektronik",
+   "adet": 129,
+   "dusus": 56,
+   "ayni": 57,
+   "artis": 16,
+   "dusus_orani": 43.4,
+   "ortanca_dusus": 8.1
+  },
+  {
+   "anahtar": "beyaz",
+   "ad": "Beyaz eşya & ev aletleri",
+   "adet": 92,
+   "dusus": 25,
+   "ayni": 47,
+   "artis": 20,
+   "dusus_orani": 27.2,
+   "ortanca_dusus": 12.3
+  },
+  {
+   "anahtar": "kozmetik",
+   "ad": "Kozmetik",
+   "adet": 56,
+   "dusus": 20,
+   "ayni": 29,
+   "artis": 7,
+   "dusus_orani": 35.7,
+   "ortanca_dusus": 18.3
+  },
+  {
+   "anahtar": "bebek",
+   "ad": "Anne, bebek & oyuncak",
+   "adet": 53,
+   "dusus": 25,
+   "ayni": 22,
+   "artis": 6,
+   "dusus_orani": 47.2,
+   "ortanca_dusus": 13.8
+  },
+  {
+   "anahtar": "ev",
+   "ad": "Ev, mutfak & mobilya",
+   "adet": 51,
+   "dusus": 31,
+   "ayni": 15,
+   "artis": 5,
+   "dusus_orani": 60.8,
+   "ortanca_dusus": 12.7
+  },
+  {
+   "anahtar": "bilgisayar",
+   "ad": "Bilgisayar & donanım",
+   "adet": 47,
+   "dusus": 15,
+   "ayni": 28,
+   "artis": 4,
+   "dusus_orani": 31.9,
+   "ortanca_dusus": 7.7
+  },
+  {
+   "anahtar": "bakim",
+   "ad": "Kişisel bakım",
+   "adet": 45,
+   "dusus": 17,
+   "ayni": 21,
+   "artis": 7,
+   "dusus_orani": 37.8,
+   "ortanca_dusus": 12.5
+  },
+  {
+   "anahtar": "yapi",
+   "ad": "Yapı market & bahçe",
+   "adet": 40,
+   "dusus": 11,
+   "ayni": 26,
+   "artis": 3,
+   "dusus_orani": 27.5,
+   "ortanca_dusus": 13.9
+  },
+  {
+   "anahtar": "evcil",
+   "ad": "Evcil hayvan",
+   "adet": 35,
+   "dusus": 14,
+   "ayni": 17,
+   "artis": 4,
+   "dusus_orani": 40.0,
+   "ortanca_dusus": 8.8
+  },
+  {
+   "anahtar": "kitap",
+   "ad": "Kitap",
+   "adet": 33,
+   "dusus": 15,
+   "ayni": 17,
+   "artis": 1,
+   "dusus_orani": 45.5,
+   "ortanca_dusus": 13.2
+  },
+  {
+   "anahtar": "diger",
+   "ad": "Diğer (her biri 30 üründen az)",
+   "adet": 189,
+   "dusus": 77,
+   "ayni": 75,
+   "artis": 37,
+   "grup_sayisi": 11,
+   "dusus_orani": 40.7,
+   "ortanca_dusus": null
+  }
+ ],
+ "en_buyuk_dususler": [
+  {
+   "id": "41ac5c3386ca",
+   "baslik": "PHELSİUM Dökülme Karşıtı & Yoğun Onarıcı AnaGain, Biberiye, Saw Palmetto ve Çemen Otu İçeren Saç Bakım Roll-Onu 25 Ml",
+   "magaza": "Trendyol",
+   "baz": 504.84,
+   "bf": 259.0,
+   "degisim": -48.7
+  },
+  {
+   "id": "c1bec544b7c5",
+   "baslik": "Cillit Bang Dezenfektan Banyo Temizleyici Sprey 750 ML",
+   "magaza": "n11",
+   "baz": 139.0,
+   "bf": 74.0,
+   "degisim": -46.8
+  },
+  {
+   "id": "6e8b6e643fb7",
+   "baslik": "Klasse Çift Renk Dikişli PU Deri Masa Matı 80x40 Cm Mousepad, Su Geçirmez Masa Sümeni, Çift Taraflı Kullanım, Dizüstü Bilgisayar/Ofis/Ev içi",
+   "magaza": "Amazon",
+   "baz": 549.9,
+   "bf": 300.0,
+   "degisim": -45.4
+  },
+  {
+   "id": "db17bc203691",
+   "baslik": "50 Adet Desenli Tost Ve Sandviç Kağıdı Hamburger Atıştırmalık Kağıdı Kese Kağıdı",
+   "magaza": "Trendyol",
+   "baz": 131.36,
+   "bf": 74.97,
+   "degisim": -42.9
+  },
+  {
+   "id": "0a7cc6b3be36",
+   "baslik": "Kitchen Beauty 6lı Takım Yanmaz Yapışmaz Mutfak Pasta Slikon Yumurta Fırçası Kaşık Bıçak Spatula Seti",
+   "magaza": "Trendyol",
+   "baz": 299.97,
+   "bf": 183.99,
+   "degisim": -38.7
+  },
+  {
+   "id": "9c71754cd919",
+   "baslik": "kar-bul Profesyönel Sakal Ense Çizim Makinesi Vucüt Kılı Saç Ense Sakal Çizim Lazer Epilasyon Öncesi",
+   "magaza": "Trendyol",
+   "baz": 279.99,
+   "bf": 171.77,
+   "degisim": -38.7
+  },
+  {
+   "id": "337fcc70bc98",
+   "baslik": "Benevole Beyaz Sabun Bambu Çubuklu Oda Kokusu 100 ml | Beyaz Sabun, Ferahlık ve Temizlik Hissi",
+   "magaza": "Trendyol",
+   "baz": 123.4,
+   "bf": 76.65,
+   "degisim": -37.9
+  },
+  {
+   "id": "9c212b840c6a",
+   "baslik": "Kekre Termojenik Mix 250 Ml",
+   "magaza": "Trendyol",
+   "baz": 321.1,
+   "bf": 199.9,
+   "degisim": -37.7
+  },
+  {
+   "id": "dc48130749d6",
+   "baslik": "Popidima Oto Araç Içi Bardak Tutucu Çok Fonksiyonlu Içecek Tutacağı/bardaklık Car Cup Holder",
+   "magaza": "Trendyol",
+   "baz": 74.99,
+   "bf": 47.53,
+   "degisim": -36.6
+  },
+  {
+   "id": "18ea3c17c666",
+   "baslik": "S501 Erkek Parfüm Fresh Edp 50 ml",
+   "magaza": "Trendyol",
+   "baz": 349.99,
+   "bf": 229.9,
+   "degisim": -34.3
+  }
+ ]
+}
