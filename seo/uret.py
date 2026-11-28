@@ -45,7 +45,8 @@ INDEXNOW_EN_FAZLA = 500  # (iş akışında) bir yayında IndexNow'a bildirilece
 AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos",
          "Eylül", "Ekim", "Kasım", "Aralık"]
 # Bu klasörlerin altındaki sayfaları yalnızca bu betik üretir; artık üretilmeyen sayfalar silinir
-YONETILEN = ("indirimler", "kacirilmaz-firsatlar", "cok-satanlar", "kuponlar", "hakkinda", "fiyat-karsilastirma", "kampanyalar")
+YONETILEN = ("indirimler", "kacirilmaz-firsatlar", "cok-satanlar", "kuponlar", "hakkinda", "fiyat-karsilastirma", "kampanyalar",
+             "rapor")
 
 # Kategoriye özgü kısa tanıtımlar (Google'ın sayfayı ayırt etmesi için her sayfada farklı metin)
 KAT_METIN = {
@@ -723,6 +724,233 @@ def kampanyalar_html(kampanyalar, kupon_magaza, kupon_yol, dusus_magaza, mag_yol
     return cerceve(baslik, aciklama, url, govde, ld, v, tv), suren, gelen
 
 
+# ---------- raporlar (/rapor/): seo/raporlar/*.json dondurulmuş veri anlık görüntülerinden ----------
+RAPOR_DIZIN = os.path.join(SEO_DIZIN, "raporlar")
+
+
+def raporlari_oku():
+    """seo/raporlar/*.json → {kimlik: anlık görüntü}; yalnızca yazıcısı olan raporlar."""
+    sonuc = {}
+    try:
+        adlar = sorted(os.listdir(RAPOR_DIZIN))
+    except OSError:
+        return sonuc
+    for ad in adlar:
+        if not ad.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(RAPOR_DIZIN, ad), encoding="utf-8") as f:
+                r = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(r, dict) and r.get("kimlik") in RAPOR_YAZICI and (r.get("evren") or {}).get("kohort"):
+            sonuc[r["kimlik"]] = r
+    return sonuc
+
+
+def yz(x):
+    """Yüzde metni: 39.7 → "%39,7" (tam sayıysa "%40")."""
+    if x is None:
+        return "—"
+    x = float(x)
+    return "%" + (str(int(x)) if x == int(x) else f"{x:.1f}".replace(".", ","))
+
+
+def sayi(x):
+    return f"{int(x):,}".replace(",", ".")
+
+
+def cubuk_svg(baslik, satirlar, renk="var(--vurgu)"):
+    """Yatay çubuk grafik (JavaScript'siz). satirlar: [(etiket, değer)]; metin karşılığı aria-label'da."""
+    en = max((d for _, d in satirlar), default=0) or 1
+    yuk = 30 * len(satirlar) + 6
+    parca = []
+    for i, (etiket, d) in enumerate(satirlar):
+        y = 6 + 30 * i
+        g = 0 if not d else max(2.0, d / en * 380)
+        parca.append(f'<text x="0" y="{y + 15}" class="gr-e">{e(etiket)}</text>'
+                     f'<rect x="150" y="{y + 2}" width="{g:.1f}" height="18" rx="4" fill="{renk}"/>'
+                     f'<text x="{150 + g + 6:.1f}" y="{y + 15}" class="gr-d">{sayi(d)}</text>')
+    metin = baslik + ": " + "; ".join(f"{a} {sayi(d)}" for a, d in satirlar)
+    return (f'<figure class="rp-grafik"><svg viewBox="0 0 600 {yuk}" role="img" aria-label="{e(metin)}">'
+            + "".join(parca) + f'</svg><figcaption>{e(baslik)}</figcaption></figure>')
+
+
+RAPOR_STIL = """<style>
+.rapor{max-width:760px}.rapor p,.rapor li{line-height:1.6;color:var(--gri-yazi)}.rapor h2{font-size:20px;margin:30px 0 8px}
+.rp-ozet{background:var(--kart);border:1px solid var(--cizgi);border-radius:14px;padding:14px 18px;margin:14px 0 6px}
+.rp-ozet h2{margin:0 0 6px;font-size:17px}.rp-ozet ul{margin:0;padding-left:20px}.rp-ozet li{color:var(--murekkep)}
+.rp-tablo{overflow-x:auto;margin:10px 0 8px}.rp-tablo table{border-collapse:collapse;width:100%;font-size:14px;background:var(--kart)}
+.rp-tablo th,.rp-tablo td{padding:8px 10px;border-bottom:1px solid var(--cizgi);text-align:right;white-space:nowrap}
+.rp-tablo th:first-child,.rp-tablo td:first-child{text-align:left;white-space:normal}.rp-tablo thead th{font-size:12.5px;color:var(--soluk)}
+.rp-grafik{margin:12px 0}.rp-grafik svg{width:100%;max-width:600px;height:auto;display:block}
+.rp-grafik figcaption{font-size:12.5px;color:var(--soluk)}.gr-e{font-size:13px;fill:var(--murekkep)}.gr-d{font-size:13px;fill:var(--gri-yazi)}
+.rp-not{font-size:13px;color:var(--soluk)}
+</style>"""
+
+
+def bf2026_baslik(r):
+    ev, s = r["evren"], r["siniflar"]
+    return (f"Black Friday 2026: İzlediğimiz {sayi(ev['kohort'])} üründen {sayi(s['dusus'])} tanesinde fiyat gerçekten "
+            f"düştü, {sayi(s['ayni'])} tanesinde değişmedi")
+
+
+def bf2026_ozet(r):
+    s, sy = r["siniflar"], r["siniflar_yuzde"]
+    return (f"Düşero'nun Black Friday'den önce zaten izlediği {sayi(r['evren']['kohort'])} üründe fiyat geçmişine göre: "
+            f"{yz(sy['dusus'])} gerçekten ucuzladı, {yz(sy['ayni'])} değişmedi, {yz(sy['artis'])} pahalandı.")
+
+
+def tablo(basliklar, satirlar):
+    return ('<div class="rp-tablo"><table><thead><tr>' + "".join(f'<th scope="col">{b}</th>' for b in basliklar)
+            + "</tr></thead><tbody>" + "".join("<tr>" + "".join(
+                (f'<th scope="row">{h}</th>' if i == 0 else f"<td>{h}</td>") for i, h in enumerate(sat)) + "</tr>"
+                for sat in satirlar) + "</tbody></table></div>")
+
+
+def bf2026_html(r, baglam, v, tv, tum_kat, tum_mag):
+    """Black Friday 2026 makalesi: her sayı anlık görüntüden (r) gelir."""
+    P, ev, s, sy = r["parametreler"], r["evren"], r["siniflar"], r["siniflar_yuzde"]
+    N = ev["kohort"]
+    yol = f"/rapor/{r['kimlik']}/"
+    url = SITE + yol
+    baslik_h1 = bf2026_baslik(r)
+    title = f"Black Friday 2026 Raporu: Fiyatlar Gerçekten Düştü mü? | {AD}"
+    aciklama = kisalt(f"Black Friday 2026 veri raporu: {AD}'nun önceden izlediği {sayi(N)} üründe Black Friday haftasının en "
+                      f"düşük fiyatı, 1–23 Kasım fiyatıyla karşılaştırıldı. {yz(sy['dusus'])} gerçekten ucuzladı.", 160)
+    dz = datetime.fromtimestamp(r["veri_zamani"], TR)
+    bilesim = r["bilesim"]
+    bf = r["bf_en_dusuk"]
+    zam = r["zam_sonra_indirim"]
+    idd, kap = r.get("iddia_olcum"), r["iddia_kapsam"]
+    dis = ev["dislanan"]
+    kov = r["dusus_kovalari"]
+    esik = P["esik_yuzde"]
+    mag_yol, kat_yol, urun_var = baglam["magaza"], baglam["kategori"], baglam["urun"]
+
+    def grup_satiri(g, link, tur="mağaza"):
+        ad = f'<a href="{link}">{e(g["ad"])}</a>' if link else e(g["ad"])
+        if g["anahtar"] == "diger":
+            ad = e(f"Diğer ({g['grup_sayisi']} {tur}, " + ("" if g["grup_sayisi"] == 1 else "her biri ")
+                   + f"{P['grup_en_az']} üründen az)")
+        return [ad, sayi(g["adet"]), sayi(g["dusus"]), sayi(g["ayni"]), sayi(g["artis"]),
+                yz(g["dusus_orani"]) if g.get("dusus_orani") is not None else "—",
+                yz(g["ortanca_dusus"]) if g.get("ortanca_dusus") is not None else "—"]
+    bas_g = ["", "İzlenen ürün", "Gerçek düşüş", "Değişmedi", "Arttı", "Düşüş oranı", "Ortanca düşüş"]
+    mag_t = tablo(["Mağaza"] + bas_g[1:], [grup_satiri(g, mag_yol.get(g["anahtar"])) for g in r["magazalar"]])
+    kat_t = tablo(["Kategori"] + bas_g[1:], [grup_satiri(g, kat_yol.get(g["anahtar"]), "kategori") for g in r["kategoriler"]])
+    ilk = tablo(["Ürün", "Mağaza", "1–23 Kasım ortanca", "Black Friday haftası en düşük", "Değişim"], [
+        [(f'<a href="{e(urun_var[x["id"]])}">{e(kisalt(x["baslik"], 70))}</a>' if x["id"] in urun_var
+          else e(kisalt(x["baslik"], 70))), e(x["magaza"]), tl(x["baz"]), tl(x["bf"]),
+         ("−" + yz(-x["degisim"])) if x["degisim"] < 0 else yz(x["degisim"])]
+        for x in r["en_buyuk_dususler"]])
+    sinif_g = cubuk_svg(f"{sayi(N)} ürünün Black Friday haftasındaki durumu (ürün sayısı)",
+                        [("Gerçek düşüş", s["dusus"]), ("Değişmedi (±%5)", s["ayni"]), ("Arttı", s["artis"])])
+    kova_g = cubuk_svg(f"Fiyatı düşen {sayi(s['dusus'])} üründe düşüşün büyüklüğü (ürün sayısı)",
+                       [(k["ad"], k["adet"]) for k in kov])
+    # önce zam: küçük sayılarda yüzde yazılmaz
+    zam_metin = (f"Bu soruya verimiz güçlü bir cevap vermiyor. Pencereden önceki 21 günü kapsayan geçmişi olan "
+                 f"{sayi(zam['aday'])} üründen yalnız {sayi(zam['zam_olan'])} tanesinde fiyat, Black Friday'den önceki iki "
+                 f"haftada önceki haftanın seviyesine göre kalıcı olarak (ortanca fiyatla) en az %{P['zam_yuzde']} arttı; "
+                 f"bunlardan {sayi(zam['adet'])} tanesinde Black Friday haftasındaki fiyat, artış öncesi seviyenin altına "
+                 "inmeden düştü. Sayılar küçük olduğu için oran vermiyoruz. Tek tek okumalara bakıldığında daha fazla "
+                 "“zam” görünüyor; ancak bunların önemli bir kısmı pazar yerinde farklı satıcıların fiyatı gibi kısa "
+                 "süreli okumalar olduğundan kalıcı fiyat değişimi saymadık.")
+    if idd and idd["adet"] >= P["grup_en_az"]:
+        iddia_metin = (f"Mağazanın üstü çizili fiyat gösterdiği {sayi(idd['adet'])} üründe mağazanın gösterdiği oranın "
+                       f"ortancası {yz(idd['iddia_ortanca'])}, bizim önceki döneme göre ölçtüğümüz düşüşün ortancası "
+                       f"{yz(idd['olculen_ortanca'])}.")
+    else:
+        iddia_metin = (f"Mağazanın üstü çizili fiyatı yayındaki {sayi(kap['ust_cizili_olan_tum_urun'])} üründe var; ancak "
+                       f"bu raporun kohortunda ve Black Friday fiyatı hâlâ geçerliyken yalnız {sayi(kap['kohortta'])} "
+                       f"üründe görülüyor. Bu sayı bir karşılaştırma için az olduğundan sonuç çıkarmıyoruz.")
+    elle = r.get("elle_ayiklanan_neden") or []
+    govde = f"""<nav class="seo-yol" aria-label="Sayfa yolu">{kirinti_html([("Ana sayfa", "/"), ("Raporlar", "/rapor/"), ("Black Friday 2026", yol)], yol)}</nav>
+<article class="rapor">
+<h1>{e(baslik_h1)}</h1>
+<p class="seo-zaman">Veri: {tarih_yazi(r["veri_zamani"])} itibarıyla · yayın: {tarih_yazi(r["olusturma"])}</p>
+<p><b>Önemli sınır:</b> Bu rapor Türkiye'deki tüm Black Friday indirimlerini değil, yalnızca {AD}'nun Black Friday'den önce zaten fiyatını izlediği <b>{sayi(N)} ürünü</b> anlatıyor. Ürünlerin {yz(bilesim["en_buyuk_magaza_yuzde"])} kadarı tek bir mağazadan ({e(bilesim["en_buyuk_magaza"])}), {yz(bilesim["ilk_iki_magaza_yuzde"])} kadarı iki mağazadan geliyor. Sonuçlar bu ürünler için geçerlidir; mağazaların ya da pazarın tamamı için genelleme yapılmamalıdır.</p>
+<section class="rp-ozet" aria-labelledby="rp-oc"><h2 id="rp-oc">Öne çıkanlar</h2><ul>
+<li>{sayi(s["dusus"])} üründe ({yz(sy["dusus"])}) Black Friday haftasındaki en düşük fiyat, 1–23 Kasım ortanca fiyatının en az %{esik} altındaydı; bu ürünlerde ortanca düşüş {yz(r["ortanca_dusus"])}.</li>
+<li>{sayi(s["ayni"])} üründe ({yz(sy["ayni"])}) fiyat önceki dönemin ±%{esik} içinde kaldı; {sayi(s["artis"])} üründe ({yz(sy["artis"])}) haftanın en düşük fiyatı bile önceki dönemden en az %{esik} yüksekti.</li>
+<li>{sayi(bf["yeni_dip"])} ürün ({yz(bf["yeni_dip_yuzde"])}) Black Friday haftasında, kaydettiğimiz önceki bütün fiyatlarından daha ucuza indi.</li>
+<li>Black Friday'den önceki iki haftada kalıcı zam görülen ürün az: yeterli geçmişi olan {sayi(zam["aday"])} üründen {sayi(zam["zam_olan"])} tanesi.</li>
+</ul></section>
+<h2>Fiyatlar düştü mü?</h2>
+<p>Her ürün için Black Friday haftasında (24–28 Kasım) okuduğumuz en düşük fiyatı, aynı ürünün 1–23 Kasım arasındaki ortanca fiyatıyla karşılaştırdık. En az %{esik} aşağıdaysa “gerçek düşüş”, ±%{esik} içindeyse “değişmedi”, en az %{esik} yukarıdaysa “arttı” saydık.</p>
+{sinif_g}
+<h2>Ne kadar düştü?</h2>
+<p>Fiyatı düşen {sayi(s["dusus"])} üründe ortanca düşüş {yz(r["ortanca_dusus"])}. Düşüşlerin çoğu %20'nin altında kaldı: {sayi(kov[0]["adet"])} ürün %5–10, {sayi(kov[1]["adet"])} ürün %10–20 aralığında; %30 ve üzeri düşen ürün sayısı {sayi(kov[3]["adet"])}.</p>
+{kova_g}
+<h2>Black Friday en düşük fiyat mıydı?</h2>
+<p>{sayi(bf["adet"])} üründe ({yz(bf["yuzde"])}) Black Friday haftasındaki fiyat, kaydettiğimiz önceki fiyatların hiçbirinden yüksek değildi; bunların bir kısmında fiyat hiç değişmediği için bu sayı “en düşük fiyata eşit” olanları da içerir. Önceki bütün kayıtlarından gerçekten daha ucuza inen ürün sayısı {sayi(bf["yeni_dip"])} ({yz(bf["yeni_dip_yuzde"])}).</p>
+<h2>Önce zam, sonra indirim?</h2>
+<p>{e(zam_metin)}</p>
+<h2>Mağazanın gösterdiği indirim ile ölçtüğümüz düşüş</h2>
+<p>{e(iddia_metin)}</p>
+<h2>Mağazalara göre</h2>
+<p>Tablo yalnızca sayıları gösterir; mağazaları sıralamak ya da değerlendirmek için hazırlanmadı. Bir mağazada izlediğimiz ürünler o mağazanın tüm ürünlerini temsil etmez. {P["grup_en_az"]} üründen az olan gruplar “Diğer” satırında toplanır ve oran verilmez.</p>
+{mag_t}
+<h2>Kategorilere göre</h2>
+{kat_t}
+<h2>En büyük 10 düşüş</h2>
+<p>Her biri tek tek incelendi; hatalı okuma ya da farklı ürün şüphesi olan {sayi(dis["elle_ayiklanan"])} ürün listeden ve hesaplardan çıkarıldı. Fiyatlar okunduğu andaki mağaza fiyatlarıdır.</p>
+{ilk}
+<h2>Yöntem</h2>
+<ul>
+<li><b>Veri:</b> {AD}'nun sitede yayınladığı ürünlerin fiyat kayıtları ({tarih_yazi(r["veri_zamani"])} itibarıyla {sayi(ev["yayindaki_urun"])} ürün, bunların {sayi(ev["gecmisli_urun"])} tanesinde fiyat geçmişi var). Kayıtlar sitede grafik için seyreltilir; fiyatın değiştiği her an korunduğu için fiyat, okumalar arasında sabit kabul edilerek yeniden kurulur ve ortanca fiyat süreye göre hesaplanır.</li>
+<li><b>Kohort:</b> en az {P["en_az_kayit"]} fiyat kaydı olan, 1–23 Kasım döneminde en az {P["baz_en_az_saat"] // 24} gün izlenmiş ve bu dönemde en az {P["baz_en_az_okuma"]} kez okunmuş, Black Friday haftasında en az {P["pencere_en_az_okuma"]} kez (biri 27 Kasım bitmeden) okunmuş ürünler: {sayi(N)} ürün.</li>
+<li><b>Önceki dönem:</b> ürünün ilk kaydı ya da 1 Kasım (hangisi sonraysa) ile 23 Kasım sonu arası ortanca fiyat. <b>Black Friday haftası:</b> 24–28 Kasım arasındaki okumaların en düşüğü.</li>
+<li><b>Eşikler:</b> ±%{esik}; mağaza ve kategori kırılımı en az {P["grup_en_az"]} üründe.</li>
+<li><b>Çıkarılanlar:</b> az kayıt {sayi(dis["az_kayit"])}; izlemeye 1–23 Kasım döneminde çok geç başlanan {sayi(dis["gec_baslayan"])}; önceki dönemde yeterince okunmayan {sayi(dis["onceki_donemde_az_okuma"])}; Black Friday haftasında yeterince okunmayan {sayi(dis["pencerede_okuma_yok"])}; dönem içinde en yüksek fiyatı en düşüğünün {str(P["suphe_kat"]).replace(".0", "")} katını aşan (hatalı okuma ya da farklı ürün şüphesi) {sayi(dis["supheli_sicrama"])}; bir saat içinde %{P["celiski_yuzde"]}'den fazla farklı iki fiyat okunan (farklı satıcı/varyant) {sayi(dis["celiskili_okuma"])}; tek tek incelemede çıkarılan {sayi(dis["elle_ayiklanan"])}{(" (" + e("; ".join(elle)) + ")") if elle else ""}.</li>
+</ul>
+<h2>Sınırlar</h2>
+<ul>
+<li>Kohort küçük ve dengesiz: {sayi(N)} ürün, {sayi(bilesim["magaza_sayisi"])} mağaza, {sayi(bilesim["kategori_sayisi"])} kategori; en büyük mağazanın payı {yz(bilesim["en_buyuk_magaza_yuzde"])}, en büyük kategorinin payı {yz(bilesim["en_buyuk_kategori_yuzde"])}. Ürünler, Düşero'nun fırsat kanallarında, çok satanlar listelerinde ve aramalarda gördüğü ürünlerden gelir; rastgele seçilmiş değildir.</li>
+<li>Fiyat geçmişi kısa: kohortun büyük kısmı Kasım ortasından beri izleniyor. 1–23 Kasım dönemi 11.11 gibi kampanya günlerini de içerir; bu, önceki dönemin ortanca fiyatını düşürebilir.</li>
+<li>Fiyatlar farklı anlarda okunur; bir ürünün Black Friday haftasında birkaç saatlik daha düşük bir fiyatı olmuşsa ve o anda okunmadıysa görünmez. Pazar yerlerinde fiyat satıcıya göre değişebilir.</li>
+<li>Yalnızca şu anda sitede yayında olan ürünler incelendi; Black Friday'de tükenen ya da listeden düşen ürünler kohortta yok.</li>
+<li>{e(ORTAKLIK)}</li>
+</ul>
+<h2>Bu veriyi kullanmak isteyenler için</h2>
+<p>Bu rapordaki sayıları kaynak göstererek kullanabilirsiniz: “{AD}, Black Friday 2026 veri raporu” ve bu sayfanın bağlantısı (<a href="{yol}">{url}</a>). Sorular için <a href="/yasal.html#iletisim">iletişim bilgilerimiz</a>. İlgili sayfalar: <a href="/fiyat-karsilastirma/">fiyat karşılaştırma</a>, <a href="/indirimler/">güncel indirimler</a>, <a href="/hakkinda/">{AD} nasıl çalışır?</a></p>
+</article>
+{alt_bloklar(tum_kat, tum_mag, yol)}"""
+    ld = [kirinti_ld([("Ana sayfa", "/"), ("Raporlar", "/rapor/"), ("Black Friday 2026", yol)]),
+          {"@context": "https://schema.org", "@type": "Article", "headline": kisalt(baslik_h1, 110), "description": aciklama,
+           "datePublished": iso(r["olusturma"]), "dateModified": iso(r["olusturma"]), "inLanguage": "tr-TR",
+           "mainEntityOfPage": url, "url": url, "image": [KAPAK],
+           "author": {"@type": "Organization", "@id": SITE + "/#org", "name": AD, "url": SITE + "/"},
+           "publisher": {"@type": "Organization", "@id": SITE + "/#org", "name": AD,
+                         "logo": {"@type": "ImageObject", "url": SITE + "/ikon-512.png"}}}]
+    return cerceve(title, aciklama, url, RAPOR_STIL + govde, ld, v, tv, '<meta property="article:published_time" content="'
+                   + iso(r["olusturma"]) + '">\n')
+
+
+RAPOR_YAZICI = {"black-friday-2026": (bf2026_html, bf2026_baslik, bf2026_ozet)}
+
+
+def rapor_dizini_html(raporlar, guncelleme, v, tv, tum_kat, tum_mag):
+    yol = "/rapor/"
+    url = SITE + yol
+    li = []
+    for k, r in sorted(raporlar.items(), key=lambda x: -x[1]["olusturma"]):
+        _, bas, ozet = RAPOR_YAZICI[k]
+        li.append(f'<li><h2><a href="/rapor/{k}/">{e(bas(r))}</a></h2><p>{e(ozet(r))}</p>'
+                  f'<p class="rp-not">Yayın: {tarih_yazi(r["olusturma"])}</p></li>')
+    aciklama = (f"{AD} raporları: Düşero'nun kendi fiyat kayıtlarından hazırlanan veri raporları. Her raporda yöntem, "
+                "sınırlar ve kullanılan ürün sayısı açıkça yazılır.")
+    ld = [kirinti_ld([("Ana sayfa", "/"), ("Raporlar", yol)]),
+          {"@context": "https://schema.org", "@type": "CollectionPage", "name": f"{AD} Raporları", "description": aciklama,
+           "url": url, "inLanguage": "tr-TR", "isPartOf": {"@type": "WebSite", "name": AD, "url": SITE + "/"}}]
+    govde = f"""<nav class="seo-yol" aria-label="Sayfa yolu">{kirinti_html([("Ana sayfa", "/"), ("Raporlar", yol)], yol)}</nav>
+<h1>{AD} Raporları</h1>
+<p class="seo-giris">{AD}'nun kendi kaydettiği fiyatlardan hazırlanan veri raporları. Her rapor, hazırlandığı andaki verinin dondurulmuş bir kopyasından üretilir; sayılar sonradan değişmez. Yöntem ve sınırlar her raporun içinde yazılıdır.</p>
+<section class="seo-blok"><ul class="seo-madde rp-liste">{"".join(li)}</ul></section>
+{alt_bloklar(tum_kat, tum_mag, yol)}"""
+    return cerceve(f"{AD} Raporları: İndirim ve Fiyat Verileri | {AD}", aciklama, url, RAPOR_STIL + govde, ld, v, tv)
+
+
 # ---------- kuponlar ----------
 MAGAZA_RENK = {"trendyol": "#f27a1a", "hepsiburada": "#ff6000", "amazon": "#232f3e", "n11": "#7d2ae8", "pazarama": "#0f6bff",
                "ciceksepeti": "#5a9a2f", "teknosa": "#0b4ea2", "mediamarkt": "#df0000", "vatan": "#d6001c", "boyner": "#111111",
@@ -852,7 +1080,7 @@ def hakkinda_sss(magaza_adlari):
     ]
 
 
-def hakkinda_html(magazalar, mag_sayfa_yol, guncelleme, v, tv, tum_kat, tum_mag):
+def hakkinda_html(magazalar, mag_sayfa_yol, guncelleme, v, tv, tum_kat, tum_mag, rapor_var=False):
     yol = "/hakkinda/"
     url = SITE + yol
     adlar = [ad for ad, _ in magazalar]
@@ -883,6 +1111,7 @@ def hakkinda_html(magazalar, mag_sayfa_yol, guncelleme, v, tv, tum_kat, tum_mag)
 <li><b>Etiketler:</b> Dönemin en düşük fiyatına inen ürünler (en az 7 günlük geçmişle) “Gerçek indirim”, olağan fiyatının en az %5 altındakiler “İyi fiyat”, en az 7 günlük geçmişe göre %10 ve üzeri düşenler “Kaçırılmaz” olarak işaretlenir; fiyatı önce artırılıp “indirim” diye sunulan ürünler bu etiketleri almaz.</li>
 <li><b>Karşılaştırma:</b> Aynı ürün başka mağazalarda da bulunduysa ürün sayfasında mağazalardaki fiyatlar yan yana gösterilir; mağazalar arasında fiyat farkı olan ürünler <a href="/fiyat-karsilastirma/">fiyat karşılaştırma</a> sayfasında toplanır.</li>
 <li><b>Kuponlar ve kampanyalar:</b> Paylaşılan mağaza kupon kodları kontrol edilerek <a href="/kuponlar/">kupon sayfasında</a> listelenir; büyük indirim dönemlerinin tarihleri <a href="/kampanyalar/">kampanya takviminde</a>.</li>
+{'<li><b>Raporlar:</b> Kendi fiyat kayıtlarımızdan hazırladığımız veri raporları <a href="/rapor/">raporlar</a> sayfasında; her raporda yöntem ve sınırlar yazılıdır.</li>' if rapor_var else ''}
 </ul>
 <h2>Takip edilen mağazalar</h2>
 <p>Şu anda listede ürünü olan mağazalar ({len(magazalar)} mağaza; liste her yayında güncellenir):</p>
@@ -1312,6 +1541,9 @@ def main():
                   [{"yol": "/indirimler/", "kisa": "Tüm indirimler"}, {"yol": "/kuponlar/", "kisa": "İndirim kuponları"},
                    {"yol": "/fiyat-karsilastirma/", "kisa": "Fiyat karşılaştırma"},
                    {"yol": "/kampanyalar/", "kisa": "Kampanya takvimi"}]
+    raporlar = raporlari_oku()
+    if raporlar:
+        linkler_mag.append({"yol": "/rapor/", "kisa": "Raporlar"})
 
     # fiyat karşılaştırma: gerçekten başka mağazada bulunan, fiyatı farklı ve tutarlı karşılaştırmalar
     kars_var = [u for u in urunler if u.get("_k")]
@@ -1400,14 +1632,25 @@ def main():
         yazilan[s["yol"]] = "0.5"
 
     yaz("/hakkinda/", hakkinda_html([(ad, len(ls)) for ad, ls in magaza_sirali], mag_yol, guncelleme, v, tv,
-                                    linkler_kat, linkler_mag))
+                                    linkler_kat, linkler_mag, rapor_var=bool(raporlar)))
+    # raporlar: liste ve kategori sayfalarına yalnızca gerçekten yazılan sayfa için bağlanılır
+    if raporlar:
+        baglam = {"magaza": {s["magaza_ad"]: s["yol"] for s in mag_sayfa if s["yol"] in yollar},
+                  "kategori": {s["kategori"]: s["yol"] for s in kat_sayfa if s["yol"] in yollar},
+                  "urun": {u["id"]: urun_yolu(u) for u in urunler}}
+        yaz("/rapor/", rapor_dizini_html(raporlar, guncelleme, v, tv, linkler_kat, linkler_mag))
+        yazilan["/rapor/"] = "0.6"
+        for k, r in raporlar.items():
+            yaz(f"/rapor/{k}/", RAPOR_YAZICI[k][0](r, baglam, v, tv, linkler_kat, linkler_mag))
+            yazilan[f"/rapor/{k}/"] = "0.7"
     yazilan["/hakkinda/"] = "0.6"
 
     silinen = eskileri_temizle(set(yazilan))
 
     # sitemap.xml
     lm = iso(guncelleme)
-    girdiler = [(SITE + "/", lm, "1.0")] + [(SITE + y, None if y == "/hakkinda/" else lm, pr)
+    rapor_lm = {f"/rapor/{k}/": iso(r["olusturma"]) for k, r in raporlar.items()}
+    girdiler = [(SITE + "/", lm, "1.0")] + [(SITE + y, None if y == "/hakkinda/" else rapor_lm.get(y, lm), pr)
                                             for y, pr in sorted(yazilan.items())] + [(SITE + "/yasal.html", None, "0.2")]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for loc, mod, pr in girdiler:
