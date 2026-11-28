@@ -44,7 +44,7 @@ jobs:
             git fetch --depth=1 origin main
             git reset --hard FETCH_HEAD
             python3 seo/uret.py $BAYRAK
-            git add -A indirimler kacirilmaz-firsatlar cok-satanlar kuponlar hakkinda sitemap.xml robots.txt index.html yasal.html
+            git add -A indirimler kacirilmaz-firsatlar cok-satanlar kuponlar hakkinda fiyat-karsilastirma kampanyalar sitemap.xml robots.txt index.html yasal.html
             # IndexNow anahtar dosyası (seo/ayar.json'daki anahtar; herkese açık olması kural gereği)
             ANAHTAR=$(python3 -c "import json;print(json.load(open('seo/ayar.json')).get('indexnow_anahtar',''))" 2>/dev/null || true)
             [ -n "$ANAHTAR" ] && [ -f "$ANAHTAR.txt" ] && git add "$ANAHTAR.txt"

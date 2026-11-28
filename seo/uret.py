@@ -45,7 +45,7 @@ INDEXNOW_EN_FAZLA = 500  # (iş akışında) bir yayında IndexNow'a bildirilece
 AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos",
          "Eylül", "Ekim", "Kasım", "Aralık"]
 # Bu klasörlerin altındaki sayfaları yalnızca bu betik üretir; artık üretilmeyen sayfalar silinir
-YONETILEN = ("indirimler", "kacirilmaz-firsatlar", "cok-satanlar", "kuponlar", "hakkinda")
+YONETILEN = ("indirimler", "kacirilmaz-firsatlar", "cok-satanlar", "kuponlar", "hakkinda", "fiyat-karsilastirma", "kampanyalar")
 
 # Kategoriye özgü kısa tanıtımlar (Google'ın sayfayı ayırt etmesi için her sayfada farklı metin)
 KAT_METIN = {
@@ -331,6 +331,19 @@ EK_STIL = """<style>
 .seo-kpn{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:6px 0 10px}
 .seo-kpn .kpn-kod{user-select:all}.seo-kpn .kpn-not{margin:8px 0 0}
 .kart .kosul,.kart .cok,.kart .etk{display:inline-block}
+.seo-ust{margin:4px 0 18px}.seo-ust h2{margin-top:0}
+.seo-urunler{list-style:none;margin:8px 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));column-gap:22px}
+.seo-urunler li{display:flex;align-items:baseline;gap:8px;min-width:0;padding:7px 0;border-bottom:1px solid var(--cizgi);font-size:14px}
+.seo-urunler a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--murekkep);text-decoration:none;font-weight:600}.seo-urunler a:hover{text-decoration:underline}
+.seo-urunler b{white-space:nowrap}.seo-urunler span{white-space:nowrap;color:var(--soluk);font-size:12.5px}
+.seo-urunler i{font-style:normal;font-weight:800;color:var(--vurgu-yazi);white-space:nowrap}
+.seo-kupon-mini{list-style:none;margin:8px 0 6px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.seo-kupon-mini li{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1.5px dashed var(--cizgi-koyu);border-radius:10px;background:var(--kart);font-size:13.5px}
+.seo-kupon-mini .kpn-kod{height:auto;padding:0;border:0;background:none;font-weight:800;letter-spacing:.04em}
+.seo-kupon-mini span{color:var(--soluk)}
+.seo-ara{display:flex;gap:8px;max-width:560px;margin:8px 0 16px}
+.seo-ara input{flex:1;min-width:0;height:44px;padding:0 14px;border:1px solid var(--cizgi-koyu);border-radius:12px;background:var(--kart);color:var(--murekkep);font:inherit}
+.seo-takvim time{color:var(--gri-yazi)}.seo-takvim span{color:var(--soluk)}
 @media (max-width:719px){body.seo-sayfa{padding-bottom:0}}
 </style>"""
 
@@ -486,8 +499,10 @@ def sayfa_html(s, n, tum_kat, tum_mag, guncelleme, v, tv):
         ek_head += f'<link rel="prev" href="{SITE + sayfa_yolu(s["yol"], n - 1)}">\n'
     if n < toplam:
         ek_head += f'<link rel="next" href="{SITE + sayfa_yolu(s["yol"], n + 1)}">\n'
-    kartlar = "".join(kart(u) for u in gosterilen)
-    bos = '<p class="durum">Şu anda bu bölümde yayında ürün yok; liste gün içinde güncellenir.</p>' if not s["urunler"] else ""
+    kartlar = "".join((s.get("kart") or kart)(u) for u in gosterilen)
+    bos = ('<p class="durum">' + e(s.get("bos") or "Şu anda bu bölümde yayında ürün yok; liste gün içinde güncellenir.")
+           + "</p>") if not s["urunler"] else ""
+    ust_blok = s.get("ust_blok", "") if n == 1 else ""      # sayfaya özgü üst bölüm (kupon, en büyük düşüşler …)
     adet = len(s["urunler"])
     zaman = f"Son güncelleme: {tarih_yazi(guncelleme)} · {adet} ürün"
     if toplam > 1:
@@ -499,11 +514,213 @@ def sayfa_html(s, n, tum_kat, tum_mag, guncelleme, v, tv):
 <h1>{e(s["h1"] + ek)}</h1>
 <p class="seo-giris">{e(giris)}</p>
 <p class="seo-zaman">{zaman}</p>
-{bos}<div class="izgara">{kartlar}</div>
+{ust_blok}{bos}<div class="izgara">{kartlar}</div>
 {sayfa_gezinti(s["yol"], n, toplam)}
 <p class="seo-tumu"><a class="dugme turuncu" href="/">Tüm fırsatları ve fiyat geçmişlerini gör</a></p>
-{alt_bloklar(tum_kat, tum_mag, s["yol"])}"""
+{s.get("alt_ek", "")}{alt_bloklar(tum_kat, tum_mag, s["yol"])}"""
     return cerceve(baslik, aciklama, url, govde, ld, v, tv, ek_head)
+
+
+# ---------- fiyat karşılaştırma (ürünün "kars" alanı; yayin.kars_satirlari ile aynı kural) ----------
+KARS_TUTARLI = 2.0       # en yüksek / en düşük satır oranı bunu aşarsa eşleşme şüpheli sayılır, karşılaştırma sayfasına girmez
+                         # (yayin.KARS_ORAN'ın üst sınırı: ürün fiyatının 2 katından pahalı satır başka ürün/paket sayılır)
+KARS_KAT_ESIK = 20       # bu kadar karşılaştırmalı ürünü olan kategoriye ayrı karşılaştırma sayfası açılır
+EN_UCUZ_SERIT = 6        # kategori sayfasındaki "En ucuz mağazada" şeridinde en fazla ürün
+EN_UCUZ_EN_AZ = 3        # şerit ancak bu kadar ürün varsa gösterilir
+DUSUS_SERIT = 5          # mağaza sayfasındaki "Bugünün en büyük gerçek düşüşleri"
+DUSUS_SERIT_EN_AZ = 3
+
+
+def kars_satirlari(u):
+    """yayin.kars_satirlari: geçerli fiyatlı satırlar, ucuzdan pahalıya; başka satıcı yoksa []."""
+    k = u.get("kars") if isinstance(u.get("kars"), dict) else {}
+    l = sorted((x for x in k.get("l") or [] if isinstance(x, dict) and isinstance(x.get("f"), (int, float)) and x["f"] > 0
+                and (x.get("m") or x.get("mk"))), key=lambda x: (x["f"], not x.get("bu")))
+    return l if any(not x.get("bu") for x in l) else []
+
+
+def karsilastirma(u):
+    """Ürünün mağaza karşılaştırması özeti ya da None. tutarli: en yüksek / en düşük ≤ KARS_TUTARLI;
+    anlamli: fark en az 1 TL ve %1 (sitedeki "daha ucuzu var" eşiği, kars.js)."""
+    l = kars_satirlari(u)
+    if not l:
+        return None
+    en, pah = l[0], l[-1]
+    fark = pah["f"] - en["f"]
+    return {"l": l, "en": en["f"], "en_m": str(en.get("m") or en.get("mk")), "pah": pah["f"],
+            "pah_m": str(pah.get("m") or pah.get("mk")), "adet": len(l), "fark": fark,
+            "yuzde": int(round(fark / pah["f"] * 100)) if pah["f"] else 0,
+            "tutarli": pah["f"] <= en["f"] * KARS_TUTARLI, "anlamli": fark >= max(1.0, en["f"] * 0.01)}
+
+
+def en_ucuz_magazada(u):
+    """Sitedeki "✓ En ucuz mağaza" etiketi (app.js/kars.js: gercek.d == "ucuz") ve karşılaştırmada gerçekten en ucuz."""
+    g = u.get("gercek") if isinstance(u.get("gercek"), dict) else {}
+    k = u.get("_k") or karsilastirma(u)
+    return bool(g.get("d") == "ucuz" and k and k["tutarli"] and u["fiyat"] <= k["en"] * 1.0005)
+
+
+def kart_kars(u):
+    """Karşılaştırma kartı: en ucuz mağaza ve fiyatı, karşılaştırılan en yüksek fiyat ve mağaza sayısı."""
+    k = u["_k"]
+    resim = u.get("resim")
+    gorsel = (f'<img src="{e(resim)}" alt="{e(u["baslik"])}" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
+              if resim else "")
+    return (
+        '<article class="kart">'
+        f'<a class="kart-link" href="{e(urun_yolu(u))}">'
+        f'<div class="gorsel{"" if resim else " yok"}">{gorsel}</div>'
+        '<div class="govde">'
+        f'<span class="magaza">En ucuz: {e(k["en_m"])}</span>'
+        f'<h3 class="baslik">{e(u["baslik"])}</h3>'
+        f'<span class="fiyat-satir"><span class="fiyat">{tl(k["en"])}</span></span>'
+        f'<span class="etk k-iyi">{tl(round(k["fark"]))} fark</span>'
+        f'<span class="kosul">{k["adet"]} mağaza · en yüksek {tl(k["pah"])} ({e(k["pah_m"])})</span>'
+        '</div></a></article>'
+    )
+
+
+def mini_liste(urunler, ek):
+    """Sayfa üstündeki kısa ürün listesi (ad · ek bilgi · fiyat · mağaza), ürün sayfasına bağlı."""
+    return '<ol class="seo-urunler">' + "".join(
+        f'<li><a href="{e(urun_yolu(u))}">{e(u["baslik"])}</a><i>{e(ek(u))}</i><b>{tl(u["fiyat"])}</b>'
+        f'<span>{e(u.get("magaza_ad"))}</span></li>' for u in urunler) + "</ol>"
+
+
+ARAMA_FORMU = ('<form class="seo-ara" action="/" method="get" role="search">'
+               '<label class="sr" for="seo-q">Ürün ara</label>'
+               '<input id="seo-q" name="q" type="search" placeholder="Ürün, marka ya da model ara" required '
+               'maxlength="80" enterkeyhint="search"><button class="dugme turuncu" type="submit">Ara</button></form>')
+
+KARS_ACIKLAMA = (
+    "Aynı ürünün başka mağazalardaki fiyatı, mağazaların ürün listelerinden ve Düşero'nun kendi takip ettiği "
+    "ürünlerden bulunur. Ürünler barkod, model kodu ya da başlıktaki ayırt edici kelimeler tutuyorsa eşleştirilir; "
+    "markası, rengi ya da paket içeriği çelişen başlıklar eşleştirilmez. Fiyatı ürünün fiyatının yarısından az ya da "
+    "iki katından fazla olan satır başka bir ürün ya da paket sayılıp alınmaz; bu sayfada ayrıca en yüksek fiyatı en "
+    "düşüğünün iki katını aşan karşılaştırmalar da gösterilmez. Her fiyat, o mağazadan okunduğu andaki fiyattır; ürün "
+    "sayfasında güncellenme saati yazar. Satıcı, renk ya da beden farkı olabilir; satın almadan önce mağazadaki son "
+    "fiyatı kontrol edin.")
+
+
+def kars_ust_blok(kat_linkleri, aktif):
+    """Karşılaştırma sayfalarının üstü: arama kutusu ve kategori bağlantıları (yalnızca 1. sayfada)."""
+    return ('<section class="seo-blok seo-ust"><h2>Aradığın ürünü karşılaştır</h2>' + ARAMA_FORMU
+            + (f"<h2>Kategoriye göre fiyat karşılaştırma</h2>{link_listesi(kat_linkleri, aktif)}" if kat_linkleri else "")
+            + "</section>")
+
+
+def kars_alt_ek():
+    return f'<section class="seo-blok"><h2>Fiyatlar nasıl eşleştiriliyor?</h2><p>{e(KARS_ACIKLAMA)}</p></section>'
+
+
+def kupon_mini(kuponlar, hedef, ad):
+    """Mağaza sayfasının üstünde o mağazanın güncel kupon kodları (kısa; tam liste /kuponlar/<mağaza>/)."""
+    li = []
+    for k in kuponlar[:3]:
+        buyuk, alt = kupon_metni(k)
+        li.append(f'<li><span class="kpn-kod">{e(k["kod"])}</span> <b>{e(buyuk)}</b> <span>{e(alt)}</span></li>')
+    return (f'<section class="seo-blok seo-ust"><h2>{e(ad)} kupon kodları</h2><ul class="seo-kupon-mini">{"".join(li)}</ul>'
+            f'<p><a href="{hedef}">Tüm {e(ad)} kuponları, koşulları ve kontrol durumu ›</a></p></section>')
+
+
+# ---------- kampanya takvimi (site/kampanyalar.json: ana sayfadaki geri sayımla aynı kaynak) ----------
+def kampanyalari_oku(an):
+    """kampanyalar.json → [{"ad", "bas", "bit", "not", "b", "s", "suruyor"}]: bitmemiş kampanyalar, başlangıca göre sıralı.
+    Tarihler Türkiye saatiyle; bit günü dahil. Dosya yoksa ya da bozuksa []."""
+    try:
+        with open(os.path.join(KOK, "kampanyalar.json"), encoding="utf-8") as f:
+            v = json.load(f)
+    except (OSError, ValueError):
+        return []
+    liste = v.get("kampanyalar") if isinstance(v, dict) else v
+    sonuc = []
+    for k in liste if isinstance(liste, list) else []:
+        try:
+            b = datetime.fromisoformat(k["bas"] + "T00:00:00+03:00").timestamp()
+            s_ = datetime.fromisoformat(k["bit"] + "T23:59:59+03:00").timestamp()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not isinstance(k.get("ad"), str) or s_ < an or s_ < b:
+            continue
+        not_ = k.get("not") if isinstance(k.get("not"), str) else None
+        if not_ and k.get("notGun"):
+            try:
+                if datetime.fromisoformat(k["notGun"] + "T23:59:59+03:00").timestamp() < an:
+                    not_ = None
+            except (TypeError, ValueError):
+                not_ = None
+        sonuc.append({"ad": k["ad"], "bas": k["bas"], "bit": k["bit"], "not": not_, "b": b, "s": s_, "suruyor": b <= an})
+    return sorted(sonuc, key=lambda x: (x["b"], x["s"]))
+
+
+def tarih_gun(gun_metni, yil_goster=False):
+    d = datetime.fromisoformat(gun_metni)
+    return f"{d.day} {AYLAR[d.month - 1]}" + (f" {d.year}" if yil_goster else "")
+
+
+def kampanyalar_html(kampanyalar, kupon_magaza, kupon_yol, dusus_magaza, mag_yol, an, guncelleme, v, tv, tum_kat, tum_mag, ay):
+    yol = "/kampanyalar/"
+    url = SITE + yol
+    suren = [k for k in kampanyalar if k["suruyor"]]
+    gelen = [k for k in kampanyalar if not k["suruyor"]]
+    yil = datetime.fromtimestamp(an, TR).year
+    baslik = f"Güncel Kampanyalar ve İndirim Takvimi, {ay} | {AD}"
+    ozet = (f"Şu an sürüyor: {', '.join(k['ad'] for k in suren)}." if suren else "Şu an süren kampanya yok.") + \
+        (f" Sıradaki: {gelen[0]['ad']} ({tarih_gun(gelen[0]['bas'])})." if gelen else "")
+    aciklama = ilk_uygun([f"Güncel kampanyalar ve indirim takvimi. {ozet} Mağazaların kupon kodları ve gerçek fiyat düşüşleri.",
+                          f"Kampanya ve indirim takvimi. {ozet}", "Güncel kampanyalar ve indirim takvimi: süren ve "
+                          "yaklaşan indirim dönemleri, mağazaların kupon kodları ve gerçek fiyat düşüşleri."], 165)
+    if len(aciklama) < 70:
+        aciklama = ("Güncel kampanyalar ve indirim takvimi: süren ve yaklaşan indirim dönemleri, mağazaların kupon kodları "
+                    "ve gerçek fiyat düşüşleri.")
+    kirinti = [("Ana sayfa", "/"), ("Kampanyalar", yol)]
+
+    def satir(k):
+        yg = datetime.fromisoformat(k["bit"]).year != yil
+        if k["suruyor"]:
+            zaman = f"sürüyor · son gün {tarih_gun(k['bit'], yg)}"
+        elif k["bas"] == k["bit"]:
+            zaman = tarih_gun(k["bas"], yg)
+        else:
+            zaman = f"{tarih_gun(k['bas'], datetime.fromisoformat(k['bas']).year != yil)} – {tarih_gun(k['bit'], yg)}"
+        return (f'<li><b>{e(k["ad"])}</b> <time datetime="{e(k["bas"])}">{e(zaman)}</time>'
+                + (f' <span>· {e(k["not"])}</span>' if k["not"] else "") + "</li>")
+    takvim = ""
+    if suren:
+        takvim += '<h2>Şu an süren kampanyalar</h2><ul class="seo-madde seo-takvim">' + "".join(map(satir, suren)) + "</ul>"
+    if gelen:
+        takvim += '<h2>Yaklaşan kampanyalar</h2><ul class="seo-madde seo-takvim">' + "".join(map(satir, gelen)) + "</ul>"
+    if not takvim:
+        takvim = '<p>Takvimde şu an süren ya da yaklaşan kampanya yok; yeni dönemler eklendikçe burada görünür.</p>'
+    kpn = ""
+    if kupon_magaza:
+        kpn = ('<h2>Mağazaların güncel kupon kodları</h2><ul class="seo-linkler">' + "".join(
+            f'<li><a href="{kupon_yol[ad]}">{e(ad)}: {len(l)} kod</a></li>'
+            for ad, l in sorted(kupon_magaza.items(), key=lambda x: -len(x[1])) if ad in kupon_yol)
+            + '</ul><p>Kodların tamamı, koşulları ve kontrol durumu <a href="/kuponlar/">indirim kuponları</a> sayfasında.</p>')
+    else:
+        kpn = ('<h2>Mağazaların güncel kupon kodları</h2><p>Şu an doğrulanmış kupon kodu yok. Yeni kodlar '
+               '<a href="/kuponlar/">indirim kuponları</a> sayfasında listelenir.</p>')
+    dl = [(ad, n) for ad, n in sorted(dusus_magaza.items(), key=lambda x: -x[1]) if n and ad in mag_yol]
+    dus = ""
+    if dl:
+        dus = ('<h2>Mağazalarda şu an gerçek fiyat düşüşü</h2><p>Kampanya dönemlerinde mağazaların gösterdiği indirimin '
+               f'hepsi gerçek değildir. {AD}, ürünün kendi fiyat geçmişine göre fiyatı gerçekten düşen ürünleri sayar:</p>'
+               '<ul class="seo-linkler">' + "".join(f'<li><a href="{mag_yol[ad]}">{e(ad)}: {n} ürün</a></li>' for ad, n in dl)
+               + "</ul>")
+    ld = [kirinti_ld(kirinti),
+          {"@context": "https://schema.org", "@type": "CollectionPage", "name": "Güncel Kampanyalar ve İndirim Takvimi",
+           "description": aciklama, "url": url, "inLanguage": "tr-TR", "dateModified": iso(guncelleme),
+           "isPartOf": {"@type": "WebSite", "name": AD, "url": SITE + "/"}}]
+    govde = f"""<nav class="seo-yol" aria-label="Sayfa yolu">{kirinti_html(kirinti, yol)}</nav>
+<h1>Güncel Kampanyalar ve İndirim Takvimi</h1>
+<p class="seo-giris">Büyük indirim dönemlerinin tarihleri, mağazaların şu an geçerli kupon kodları ve kampanyalarda fiyatı gerçekten düşen ürünler tek sayfada. Takvim, ana sayfadaki kampanya geri sayımıyla aynı listeden gelir; tarihi geçen kampanya kendiliğinden düşer.</p>
+<p class="seo-zaman">Son güncelleme: {tarih_yazi(guncelleme)}</p>
+<section class="seo-blok seo-ust">{takvim}</section>
+<section class="seo-blok">{kpn}{dus}</section>
+<p class="seo-tumu"><a class="dugme turuncu" href="/">Tüm fırsatları ve fiyat geçmişlerini gör</a></p>
+{alt_bloklar(tum_kat, tum_mag, yol)}"""
+    return cerceve(baslik, aciklama, url, govde, ld, v, tv), suren, gelen
 
 
 # ---------- kuponlar ----------
@@ -664,8 +881,8 @@ def hakkinda_html(magazalar, mag_sayfa_yol, guncelleme, v, tv, tum_kat, tum_mag)
 <li><b>Takip:</b> Fırsat kanallarında, mağazaların çok satanlar listelerinde ve ürün akışlarında görülen ürünlerin fiyatı ve stoğu mağaza sayfasından okunur; her okuma fiyat geçmişine kaydedilir.</li>
 <li><b>Ölçüm:</b> {e(KURAL_KISA)} En az 3 fiyat kaydı olmayan üründe oran gösterilmez.</li>
 <li><b>Etiketler:</b> Dönemin en düşük fiyatına inen ürünler (en az 7 günlük geçmişle) “Gerçek indirim”, olağan fiyatının en az %5 altındakiler “İyi fiyat”, en az 7 günlük geçmişe göre %10 ve üzeri düşenler “Kaçırılmaz” olarak işaretlenir; fiyatı önce artırılıp “indirim” diye sunulan ürünler bu etiketleri almaz.</li>
-<li><b>Karşılaştırma:</b> Aynı ürün başka mağazalarda da bulunduysa ürün sayfasında mağazalardaki fiyatlar yan yana gösterilir.</li>
-<li><b>Kuponlar:</b> Paylaşılan mağaza kupon kodları kontrol edilerek <a href="/kuponlar/">kupon sayfasında</a> listelenir.</li>
+<li><b>Karşılaştırma:</b> Aynı ürün başka mağazalarda da bulunduysa ürün sayfasında mağazalardaki fiyatlar yan yana gösterilir; mağazalar arasında fiyat farkı olan ürünler <a href="/fiyat-karsilastirma/">fiyat karşılaştırma</a> sayfasında toplanır.</li>
+<li><b>Kuponlar ve kampanyalar:</b> Paylaşılan mağaza kupon kodları kontrol edilerek <a href="/kuponlar/">kupon sayfasında</a> listelenir; büyük indirim dönemlerinin tarihleri <a href="/kampanyalar/">kampanya takviminde</a>.</li>
 </ul>
 <h2>Takip edilen mağazalar</h2>
 <p>Şu anda listede ürünü olan mağazalar ({len(magazalar)} mağaza; liste her yayında güncellenir):</p>
@@ -941,6 +1158,8 @@ def main():
     urunler = [u for u in ham if isinstance(u.get("fiyat"), (int, float)) and u["fiyat"] > 0 and u.get("id") and u.get("baslik")]
     for u in urunler:
         normallestir(u, guncelleme)
+        u["_k"] = karsilastirma(u)
+    an = time.time()
     v = surum()
     tv = surum(r"tema\.css\?v=([\w.\-]+)", "")
     d_ = datetime.fromtimestamp(guncelleme, TR)
@@ -964,6 +1183,13 @@ def main():
     magaza_adlari = [ad for ad, _ in magaza_sirali]
     buyukler = magaza_listesi_metni(magaza_adlari, ve_digerleri=True)
 
+    # kuponlar (mağaza sayfalarında da kullanılır)
+    kuponlar = kuponlari_ayikla(veri, guncelleme)
+    kupon_magaza = {}
+    for k in kuponlar:
+        kupon_magaza.setdefault(k.get("magaza_ad") or k.get("magaza"), []).append(k)
+    kupon_yol = {ad: f"/kuponlar/{slug(ad)}/" for ad in kupon_magaza}
+
     # kategoriler
     katlar = {}
     for u in urunler:
@@ -977,16 +1203,30 @@ def main():
         ls = sirala(d["ls"])
         en, o = en_buyuk(ls)
         nd = dusen_sayisi(ls)
+        # "En ucuz mağazada" şeridi: sitedeki "✓ En ucuz mağaza" etiketli ürünler (en az EN_UCUZ_EN_AZ varsa)
+        ucuzlar = sorted((u for u in ls if en_ucuz_magazada(u)),
+                         key=lambda u: (-int((u.get("gercek") or {}).get("o") or 0), -(u.get("ilk") or 0)))
+        serit = ""
+        if len(ucuzlar) >= EN_UCUZ_EN_AZ:
+            serit = (f'<section class="seo-blok seo-ust"><h2>{e(ad)}: en ucuz mağazada olanlar</h2>'
+                     '<p>Aynı ürün başka mağazalarda da bulundu ve bu mağazadaki fiyat diğerlerinin hepsinden ucuz '
+                     '(sitedeki “En ucuz mağaza” etiketi). Oran, en yakın mağazanın fiyatına göredir.</p>'
+                     + mini_liste(ucuzlar[:EN_UCUZ_SERIT], lambda u: f"%{int((u.get('gercek') or {}).get('o') or 0)} ucuz")
+                     + "</section>")
+        ucuz_var = bool(serit)
+        h1 = f"{ad} İndirimleri ve En Ucuz Fiyatlar" if ucuz_var else f"{ad} İndirimleri ve Fiyat Düşüşleri"
         giris = (KAT_METIN.get(k, f"{ad} kategorisinde fiyatı gerçekten düşen ürünler.")
                  + f" Şu anda {len(ls)} ürün takipte" + (f", {nd} üründe fiyat düşüşü ölçüldü" if nd else "")
                  + (f"; en büyük düşüş %{o} ile {kisalt(en['baslik'], 70)}." if en else ".")
-                 + " Başka mağazada da bulunan ürünlerde en ucuz mağaza ürün sayfasında gösterilir. " + KURAL_KISA)
+                 + (f" {len(ucuzlar)} ürün, karşılaştırılan mağazaların en ucuzunda satılıyor." if ucuz_var else "")
+                 + " Başka mağazada da bulunan ürünlerde mağazalardaki fiyatlar ürün sayfasında yan yana gösterilir. "
+                 + KURAL_KISA)
         kat_sayfa.append({
-            "yol": f"/indirimler/{slug(d['ad'])}/", "kisa": ad, "h1": f"{ad} İndirimleri ve En Ucuz Fiyatlar",
-            "title": (lambda ek, ad=ad: ilk_uygun([f"{ad} İndirimleri ve En Ucuz Fiyatlar{ek} | {AD}",
-                                                   f"{ad} İndirimleri – {ay}{ek} | {AD}",
-                                                   f"{ad} İndirimleri{ek} | {AD}"], 70)),
-            "aciklama": aciklama_sec(f"{ad} indirimleri ve en ucuz fiyatlar", len(ls), nd, o),
+            "yol": f"/indirimler/{slug(d['ad'])}/", "kisa": ad, "h1": h1, "ust_blok": serit, "kategori": k,
+            "title": (lambda ek, h1=h1, ad=ad: ilk_uygun([f"{h1}{ek} | {AD}", f"{ad} İndirimleri – {ay}{ek} | {AD}",
+                                                          f"{ad} İndirimleri{ek} | {AD}"], 70)),
+            "aciklama": aciklama_sec(f"{ad} indirimleri ve en ucuz fiyatlar" if ucuz_var
+                                     else f"{ad} indirimleri ve fiyat düşüşleri", len(ls), nd, o),
             "giris": giris, "urunler": ls, "ust": [("İndirimler", "/indirimler/")],
         })
 
@@ -997,13 +1237,22 @@ def main():
         ls = sirala(ls)
         en, o = en_buyuk(ls)
         nd = dusen_sayisi(ls)
+        kpn = kupon_magaza.get(ad) or []
+        ust = kupon_mini(kpn, kupon_yol[ad], ad) if kpn else ""
+        dusenler = sorted((u for u in ls if indirim(u)), key=lambda u: (-indirim(u)["oran"], -indirim(u)["tl"]))
+        if len(dusenler) >= DUSUS_SERIT_EN_AZ:
+            ust += (f'<section class="seo-blok seo-ust"><h2>Bugünün en büyük gerçek düşüşleri</h2>'
+                    f'<p>{de_eki(ad)} fiyatı, ürünün kendi fiyat geçmişine göre en çok düşen {min(DUSUS_SERIT, len(dusenler))} ürün.</p>'
+                    + mini_liste(dusenler[:DUSUS_SERIT], lambda u: f"%{indirim(u)['oran']}") + "</section>")
+        tur = "İndirimleri ve Kuponları" if kpn else "İndirimleri ve Fırsatları"
         mag_sayfa.append({
-            "yol": f"/indirimler/{slug(ad)}/", "kisa": ad, "magaza_ad": ad,
-            "h1": f"{ad} İndirimleri, Fırsatları ve Kampanyaları",
-            "title": (lambda ek, ad=ad: ilk_uygun([f"{ad} İndirimleri, Fırsatları ve Kampanyaları{ek} | {AD}",
-                                                   f"{ad} İndirimleri ve Fırsatları{ek} | {AD}",
-                                                   f"{ad} İndirimleri{ek} | {AD}"], 70)),
-            "aciklama": aciklama_sec(f"{ad} indirimleri, fırsatları ve kampanyaları", len(ls), nd, o),
+            "yol": f"/indirimler/{slug(ad)}/", "kisa": ad, "magaza_ad": ad, "ust_blok": ust,
+            "h1": f"{ad} İndirimleri, Kuponları ve Fırsatları" if kpn else f"{ad} İndirimleri, Fırsatları ve Kampanyaları",
+            "title": (lambda ek, ad=ad, tur=tur: ilk_uygun([f"{ad} {tur} – {ay}{ek} | {AD}",
+                                                            f"{ad} İndirimleri – {ay}{ek} | {AD}",
+                                                            f"{ad} İndirimleri{ek} | {AD}"], 65 if not ek else 70)),
+            "aciklama": aciklama_sec(f"{ad} indirimleri" + (f" ve {len(kpn)} kupon kodu" if kpn else ", fırsatları ve kampanyaları"),
+                                     len(ls), nd, o),
             "giris": (f"{ad} indirimleri ve fırsatları: {de_eki(ad)} satılan ve {AD} tarafından takip edilen {len(ls)} ürün"
                       + (f"; bunların {nd} tanesinde fiyat düşüşü ölçüldü" if nd else "")
                       + (f", en büyük düşüş %{o}." if o > 0 else ".")
@@ -1043,13 +1292,8 @@ def main():
                         + " Aşağıdan kategori ya da mağaza seçerek o bölümün gerçek indirimlerini görebilirsiniz."),
               "urunler": tum}
 
-    # kuponlar
-    kuponlar = kuponlari_ayikla(veri, guncelleme)
-    kupon_magaza = {}
-    for k in kuponlar:
-        kupon_magaza.setdefault(k.get("magaza_ad") or k.get("magaza"), []).append(k)
     mag_yol = {s["magaza_ad"]: s["yol"] for s in mag_sayfa}
-    kupon_alt = [{"yol": f"/kuponlar/{slug(ad)}/", "kisa": f"{ad} kuponları", "ad": ad} for ad in
+    kupon_alt = [{"yol": kupon_yol[ad], "kisa": f"{ad} kuponları", "ad": ad} for ad in
                  sorted(kupon_magaza, key=lambda a: -len(kupon_magaza[a]))]
     kupon_ana = {"yol": "/kuponlar/", "kisa": "İndirim kuponları", "h1": "İndirim Kuponları ve Kupon Kodları",
                  "title": f"İndirim Kuponları ve Kupon Kodları, {ay} | {AD}",
@@ -1065,9 +1309,60 @@ def main():
     linkler_kat = [{"yol": s["yol"], "kisa": s["kisa"]} for s in kat_sayfa] + \
                   [{"yol": s["yol"], "kisa": s["kisa"]} for s in ozel]
     linkler_mag = [{"yol": s["yol"], "kisa": s["kisa"]} for s in mag_sayfa] + \
-                  [{"yol": "/indirimler/", "kisa": "Tüm indirimler"}, {"yol": "/kuponlar/", "kisa": "İndirim kuponları"}]
+                  [{"yol": "/indirimler/", "kisa": "Tüm indirimler"}, {"yol": "/kuponlar/", "kisa": "İndirim kuponları"},
+                   {"yol": "/fiyat-karsilastirma/", "kisa": "Fiyat karşılaştırma"},
+                   {"yol": "/kampanyalar/", "kisa": "Kampanya takvimi"}]
 
-    sayfalar = [merkez] + ozel + kat_sayfa + mag_sayfa
+    # fiyat karşılaştırma: gerçekten başka mağazada bulunan, fiyatı farklı ve tutarlı karşılaştırmalar
+    kars_var = [u for u in urunler if u.get("_k")]
+    kars_tutarsiz = [u for u in kars_var if not u["_k"]["tutarli"]]
+    kars_ayni = [u for u in kars_var if u["_k"]["tutarli"] and not u["_k"]["anlamli"]]
+    kars_uygun = sorted((u for u in kars_var if u["_k"]["tutarli"] and u["_k"]["anlamli"]),
+                        key=lambda u: (-u["_k"]["fark"], -u["_k"]["yuzde"], u["id"]))
+    kars_kat = {}
+    for u in kars_uygun:
+        k = u.get("kategori") or "diger"
+        if k not in ATLANAN_KATEGORI:
+            kars_kat.setdefault(k, {"ad": u.get("kategori_ad") or k, "ls": []})["ls"].append(u)
+    kars_kat_linkler = [{"yol": f"/fiyat-karsilastirma/{slug(d['ad'])}/", "kisa": baslik_hali(d["ad"]), "k": k, "ls": d["ls"]}
+                        for k, d in sorted(kars_kat.items(), key=lambda x: -len(x[1]["ls"])) if len(d["ls"]) >= KARS_KAT_ESIK]
+    kl = [{"yol": x["yol"], "kisa": x["kisa"]} for x in kars_kat_linkler]
+    en_fark = kars_uygun[0] if kars_uygun else None
+    kars_ana = {
+        "yol": "/fiyat-karsilastirma/", "kisa": "Fiyat karşılaştırma",
+        "h1": "Fiyat Karşılaştırma: Aynı Ürün Hangi Mağazada Daha Ucuz?",
+        "title": (lambda ek: ilk_uygun([f"Fiyat Karşılaştırma: Hangi Mağazada Daha Ucuz?{ek} | {AD}",
+                                        f"Fiyat Karşılaştırma{ek} | {AD}"], 70)),
+        "aciklama": (ilk_uygun([f"Fiyat karşılaştırma: {len(kars_uygun)} üründe mağazalar arasında fiyat farkı var. "
+                                "Aynı ürünün en ucuz ve en pahalı mağazası, fark büyükten küçüğe.",
+                                f"Fiyat karşılaştırma: {len(kars_uygun)} üründe mağazalar arasında fiyat farkı var."], 160)
+                     if kars_uygun else "Fiyat karşılaştırma: aynı ürünün farklı mağazalardaki fiyatları. Şu an fiyatı "
+                                        "farklı karşılaştırma yok; liste gün içinde güncellenir."),
+        "giris": (f"Aynı ürünün farklı mağazalardaki fiyatları: {len(kars_var)} üründe başka mağazada da fiyat bulundu, "
+                  f"bunların {len(kars_uygun)} tanesinde mağazalar arasında fark var. Liste en büyük TL farkından küçüğe "
+                  "sıralanır; ürüne tıklayınca tüm mağazaların fiyatı ve fiyat geçmişi görünür."
+                  + (f" Şu an en büyük fark {tl(round(en_fark['_k']['fark']))}: {kisalt(en_fark['baslik'], 60)}."
+                     if en_fark else "")),
+        "urunler": kars_uygun, "kart": kart_kars, "ust_blok": kars_ust_blok(kl, "/fiyat-karsilastirma/"),
+        "alt_ek": kars_alt_ek(), "bos": "Şu an mağazalar arasında fiyatı farklı karşılaştırma yok; liste gün içinde güncellenir.",
+        "ust": []}
+    kars_alt = []
+    for x in kars_kat_linkler:
+        ad, ls = x["kisa"], x["ls"]
+        kars_alt.append({
+            "yol": x["yol"], "kisa": ad, "h1": f"{ad} Fiyat Karşılaştırma: En Ucuz Mağaza Hangisi?",
+            "title": (lambda ek, ad=ad: ilk_uygun([f"{ad} Fiyat Karşılaştırma – En Ucuz Mağaza{ek} | {AD}",
+                                                   f"{ad} Fiyat Karşılaştırma{ek} | {AD}"], 70)),
+            "aciklama": ilk_uygun([f"{ad} fiyat karşılaştırma: {len(ls)} üründe mağazalar arasında fiyat farkı var; "
+                                   f"en büyük fark {tl(round(ls[0]['_k']['fark']))}. En ucuz mağaza ve fiyatı.",
+                                   f"{ad} fiyat karşılaştırma: {len(ls)} üründe mağazalar arasında fiyat farkı var."], 160),
+            "giris": (f"{ad} kategorisinde başka mağazada da bulunan ve fiyatı mağazaya göre değişen {len(ls)} ürün. "
+                      f"En büyük fark {tl(round(ls[0]['_k']['fark']))} ({kisalt(ls[0]['baslik'], 60)}). "
+                      "Her kartta en ucuz mağaza, fiyatı ve karşılaştırılan en yüksek fiyat yazar."),
+            "urunler": ls, "kart": kart_kars, "ust_blok": kars_ust_blok(kl, x["yol"]), "alt_ek": kars_alt_ek(),
+            "ust": [("Fiyat karşılaştırma", "/fiyat-karsilastirma/")]})
+
+    sayfalar = [merkez] + ozel + kat_sayfa + mag_sayfa + [kars_ana] + kars_alt
     yollar = set()        # liste sayfalarının ilk sayfası
     yazilan = {}          # url → (öncelik)
     for s in sayfalar:
@@ -1077,7 +1372,15 @@ def main():
         for n in range(1, sayfa_sayisi(s) + 1):
             y = sayfa_yolu(s["yol"], n)
             yaz(y, sayfa_html(s, n, linkler_kat, linkler_mag, guncelleme, v, tv))
-            yazilan[y] = "0.8" if n == 1 else "0.4"
+            yazilan[y] = ("0.7" if s["yol"] == "/fiyat-karsilastirma/" else "0.8") if n == 1 else "0.4"
+
+    # kampanya takvimi
+    dusus_magaza = {ad: dusen_sayisi(ls) for ad, ls in magazalar.items()}
+    kmp = kampanyalari_oku(an)
+    kmp_html, kmp_suren, kmp_gelen = kampanyalar_html(kmp, kupon_magaza, kupon_yol, dusus_magaza, mag_yol, an, guncelleme,
+                                                      v, tv, linkler_kat, linkler_mag, ay)
+    yaz("/kampanyalar/", kmp_html)
+    yazilan["/kampanyalar/"] = "0.7"
 
     kupon_mag_link = [{"yol": k["yol"], "kisa": k["kisa"]} for k in kupon_alt]
     yaz("/kuponlar/", kupon_sayfasi_html(kupon_ana, kuponlar, linkler_kat, linkler_mag, kupon_mag_link, guncelleme, v, tv))
@@ -1128,6 +1431,8 @@ def main():
         one_cikan += [u for u in tum if u["id"] not in secili][:ONE_CIKAN - len(one_cikan)]
     ana_sayfa_isle(linkler_kat, linkler_mag, one_cikan, set(magaza_adlari), guncelleme)
     yasal_isle()
+    print(f"SEO · karşılaştırma: {len(kars_var)} ürün, {len(kars_uygun)} listede, {len(kars_tutarsiz)} tutarsız, "
+          f"{len(kars_ayni)} aynı fiyat, {len(kars_alt)} kategori · kampanya: {len(kmp_suren)} süren, {len(kmp_gelen)} yaklaşan")
     print(f"SEO · {len(yazilan)} sayfa ({len(yollar)} liste) · {len(kuponlar)} kupon · {silinen} eski sayfa silindi · "
           f"{len(urunler)} ürün · güncelleme {tarih_yazi(guncelleme)} · {time.time() - bas_zaman:.1f} sn")
 
