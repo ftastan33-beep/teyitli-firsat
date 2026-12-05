@@ -1,0 +1,87 @@
+{
+ "_aciklama": "Kampanya sayfası sunucudan okunamayan mağazalar için elle doğrulanmış mağaza kampanyaları (yayin.py sabit_kampanyalar). Her kayıtta bit (Türkiye saatiyle o günün sonuna kadar) zorunlu; tarihi geçen kayıt kendiliğinden düşer. Alanlar: magaza (kasim_firsat MAGAZALAR anahtarı), baslik, bas, bit, link, etiket (boşsa başlıktan çıkarılır), kosul (kısa koşul), yer: magaza (yalnız fiziksel mağazada), uye/uygulama: 1, kod. Banka/kart/taksit kampanyaları eklenmez. Kaynağı doğrulanmayan kayıt eklenmez.",
+ "kampanyalar": [
+  {
+   "magaza": "evidea",
+   "baslik": "Tüm kupa ve muglarda 2. ürüne %50 indirim",
+   "bas": "2026-12-01",
+   "bit": "2027-01-31",
+   "link": "https://www.evidea.com/kampanyalar"
+  },
+  {
+   "magaza": "evidea",
+   "baslik": "Tüm yorganlarda 2. ürüne %50 indirim",
+   "bas": "2026-12-01",
+   "bit": "2026-12-14",
+   "link": "https://www.evidea.com/kampanyalar"
+  },
+  {
+   "magaza": "evidea",
+   "baslik": "Tüm yastıklarda 2. ürüne %50 indirim",
+   "bas": "2026-12-01",
+   "bit": "2026-12-14",
+   "link": "https://www.evidea.com/kampanyalar"
+  },
+  {
+   "magaza": "evidea",
+   "baslik": "Evidea Kitchen Olea cam saklama kaplarında 2 al 1 öde",
+   "bas": "2026-11-25",
+   "bit": "2026-12-14",
+   "link": "https://www.evidea.com/kampanyalar"
+  },
+  {
+   "magaza": "evidea",
+   "baslik": "Tüm sandalye minderlerinde 2 al 1 öde",
+   "bas": "2026-11-10",
+   "bit": "2026-12-08",
+   "link": "https://www.evidea.com/kampanyalar"
+  },
+  {
+   "magaza": "evidea",
+   "baslik": "Seçili battaniyelerde 2 al 1 öde",
+   "bas": "2026-10-27",
+   "bit": "2027-01-07",
+   "link": "https://www.evidea.com/kampanyalar"
+  },
+  {
+   "magaza": "evidea",
+   "baslik": "Tüm saklama kabı ve kavanozlarda 3 al 2 öde",
+   "bas": "2026-09-01",
+   "bit": "2027-01-05",
+   "link": "https://www.evidea.com/kampanyalar"
+  },
+  {
+   "magaza": "evidea",
+   "baslik": "Evidea Club üyelerine 15.000 TL ve üzeri alışverişte %10 indirim",
+   "etiket": "%10 indirim",
+   "uye": 1,
+   "bas": "2026-08-01",
+   "bit": "2026-12-31",
+   "link": "https://www.evidea.com/kampanyalar"
+  },
+  {
+   "magaza": "karaca",
+   "baslik": "Seçili ürünlerde 2 al 1 öde",
+   "bas": "2026-11-16",
+   "bit": "2026-12-31",
+   "link": "https://www.karaca.com/secili-urunlerde-1-alana-1-bedava-firsati"
+  },
+  {
+   "magaza": "karaca",
+   "baslik": "İlk alışverişe özel UYE10 koduyla %10 indirim",
+   "kod": "UYE10",
+   "kosul": "İlk alışverişte, en fazla 2.000 TL",
+   "bas": "2026-10-30",
+   "bit": "2026-12-31",
+   "link": "https://www.karaca.com/ilk-alisverise-ozel-kampanyali-urunler"
+  },
+  {
+   "magaza": "mediamarkt",
+   "baslik": "Seçili ankastrelerde 3 ürün alımında sepette %10 indirim",
+   "kosul": "2 üründe sepette %5",
+   "bas": "2026-12-01",
+   "bit": "2026-12-31",
+   "link": "https://www.mediamarkt.com.tr/tr/campaign/buyuk-indirim"
+  }
+ ]
+}
