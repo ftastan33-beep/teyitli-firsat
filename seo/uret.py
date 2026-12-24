@@ -50,7 +50,7 @@ AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağu
          "Eylül", "Ekim", "Kasım", "Aralık"]
 # Bu klasörlerin altındaki sayfaları yalnızca bu betik üretir; artık üretilmeyen sayfalar silinir
 YONETILEN = ("indirimler", "kacirilmaz-firsatlar", "cok-satanlar", "kuponlar", "hakkinda", "fiyat-karsilastirma", "kampanyalar",
-             "rapor", "marka")
+             "rapor", "marka", "aktuel")
 
 # Kategoriye özgü kısa tanıtımlar (Google'ın sayfayı ayırt etmesi için her sayfada farklı metin)
 KAT_METIN = {
@@ -1794,6 +1794,170 @@ def magaza_listesi_metni(adlar, en_fazla=4, ve_digerleri=False):
     return (", ".join(var[:-1]) + " ve " + var[-1]) if len(var) > 1 else var[0]
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Aktüel sayfaları (24.12.2026): /aktuel/ ve /aktuel/<market>/
+#   Ana sayfadaki Aktüel penceresinin kendi adresi yoktu (dusero.com/#aktuel, içerik sonradan yükleniyor); Google
+#   göremiyordu. Bu sayfalar ANA SAYFANIN KENDİSİDİR (index.html kopyası): adres açılınca Aktüel penceresi açık ve
+#   market seçili gelir; ürün listesi ayrıca sayfanın kaynağında düz yazı olarak durur (market.json'dan).
+#   Ayrı tasarım yoktur; ana sayfa değişince bu sayfalar da bir sonraki üretimde aynı olur.
+AKTUEL_URUN_EN_AZ = 5        # bu kadar ürünü olmayan katalog sayfaya girmez
+AKTUEL_KATALOG_URUN = 200    # bir katalogdan sayfaya yazılan en fazla ürün
+AKTUEL_GUN = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+AKTUEL_STIL = ('<style>.akt-seo h2{margin:18px 0 6px}.akt-seo h3{margin:16px 0 6px;font-size:1rem}'
+               '.akt-seo ul.akt-urun{columns:260px;column-gap:24px;margin:0 0 8px;padding:0;list-style:none}'
+               '.akt-seo ul.akt-urun li{break-inside:avoid;padding:5px 0;border-bottom:1px solid rgba(0,0,0,.08);'
+               'display:flex;justify-content:space-between;gap:12px;font-size:.92rem}'
+               '.akt-seo ul.akt-urun b{white-space:nowrap}.akt-seo .akt-not{font-size:.85rem;opacity:.8}</style>')
+
+
+def aktuel_oku(an):
+    """market.json → süren ya da yaklaşan, ürün listesi olan, ülke geneli zincir katalogları (başlangıç gününe göre)."""
+    try:
+        with open(os.path.join(KOK, "market.json"), encoding="utf-8") as f:
+            veri = json.load(f)
+    except (OSError, ValueError):
+        return []
+    bugun = datetime.fromtimestamp(an, TR).strftime("%Y-%m-%d")
+    bolgesel = set((veri.get("bolgeler") or {}).keys())
+    sonuc = []
+    for k in veri.get("kampanyalar") or []:
+        t = [x for x in (k.get("tarihler") or []) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(x))]
+        urun = [u for u in (k.get("urunler") or []) if isinstance(u, list) and len(u) >= 2 and u[0] and u[1]]
+        if not t or not k.get("market") or k["market"] in bolgesel or len(urun) < AKTUEL_URUN_EN_AZ:
+            continue
+        # tek günlük katalog (BİM "22 Aralık Salı") o hafta boyunca rafta kalır: 6 gün sonrasına dek gösterilir
+        son = t[-1] if len(t) > 1 else (datetime.fromisoformat(t[0]) + timedelta(days=6)).strftime("%Y-%m-%d")
+        if son < bugun:
+            continue
+        sonuc.append(dict(k, tarihler=t, urunler=urun[:AKTUEL_KATALOG_URUN], _adet=len(urun)))
+    # önce bugün ve sonrası başlayanlar (en yakın önce), sonra daha önce başlamış olanlar (en yeni önce)
+    ileri = sorted((k for k in sonuc if k["tarihler"][0] >= bugun), key=lambda k: (k["tarihler"][0], k["market"]))
+    geri = sorted((k for k in sonuc if k["tarihler"][0] < bugun), key=lambda k: k["tarihler"][0], reverse=True)
+    return ileri + geri
+
+
+def aktuel_tarih(t):
+    """["2026-12-22"] → "22 Aralık Salı"; ["2026-12-19","2026-12-25"] → "19–25 Aralık"."""
+    a, b = datetime.fromisoformat(t[0]), datetime.fromisoformat(t[-1])
+    if a == b:
+        return f"{a.day} {AYLAR[a.month - 1]} {AKTUEL_GUN[a.weekday()]}"
+    if a.month == b.month:
+        return f"{a.day}–{b.day} {AYLAR[a.month - 1]}"
+    return f"{a.day} {AYLAR[a.month - 1]} – {b.day} {AYLAR[b.month - 1]}"
+
+
+def aktuel_katalog_basligi(k):
+    """Haber sitesinden gelen katalogda haber başlığı yerine sade başlık (site/market.js katBaslik ile aynı kural)."""
+    b = str(k.get("baslik") or "")
+    if k.get("tur") != "katalog":
+        return b
+    harf = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]", b)
+    buyuk = re.findall(r"[A-ZÇĞİÖŞÜ]", b)
+    if re.search(r"[?!]", b) or (harf and len(buyuk) / len(harf) > 0.6):
+        return f"{k['market']} {aktuel_tarih(k['tarihler'])} aktüel kataloğu"
+    bas = b.split(":")[0].strip()
+    b = bas if len(b) > 60 and 6 <= len(bas) <= 45 else b
+    return b if kucuk(k["market"]) in kucuk(b) else f"{k['market']} · {b}"
+
+
+def aktuel_marketleri(kataloglar):
+    """[(ad, yol, katalog sayısı, ürün sayısı)] — sayfası açılacak marketler, ürün sayısına göre."""
+    m = {}
+    for k in kataloglar:
+        a = m.setdefault(k["market"], [0, 0])
+        a[0] += 1
+        a[1] += k["_adet"]
+    return sorted(((ad, f"/aktuel/{slug(ad)}/", n, u) for ad, (n, u) in m.items()), key=lambda x: -x[3])
+
+
+def aktuel_bolum(market, kataloglar, marketler, guncelleme):
+    """Sayfanın kaynağında duran düz liste (ana sayfanın altında, kategori bağlantılarının üstünde görünür)."""
+    ad = f"{market} aktüel ürünler" if market else "Marketlerin aktüel ürünleri"
+    p = [f'<section class="bolum seo-blok akt-seo" aria-labelledby="akt-seo-baslik">{AKTUEL_STIL}',
+         f'<h2 id="akt-seo-baslik">{e(ad)} ve fiyatları</h2>',
+         f'<p>{e(market or "BİM, A101, ŞOK, Migros ve diğer marketler")} için şu an rafta olan ve bu hafta satışa çıkacak '
+         f'aktüel ürünler, katalog fiyatlarıyla. Liste gün içinde yenilenir. Son güncelleme: {e(tarih_yazi(guncelleme))}.</p>']
+    for k in kataloglar:
+        p.append(f'<h3>{e(aktuel_katalog_basligi(k))} <small>· {e(aktuel_tarih(k["tarihler"]))} · {k["_adet"]} ürün</small></h3>')
+        p.append('<ul class="akt-urun">' + "".join(
+            f'<li><span>{e(u[0])}</span><b>{e(u[1])}</b></li>' for u in k["urunler"]) + "</ul>")
+    diger = [(a, y) for a, y, _n, _u in marketler if a != market]
+    if diger or market:
+        p.append("<h3>Diğer marketlerin aktüelleri</h3>" + link_listesi(
+            ([{"kisa": "Tüm marketler", "yol": "/aktuel/"}] if market else [])
+            + [{"kisa": f"{a} aktüel", "yol": y} for a, y in diger]))
+    p.append('<p class="akt-not">Fiyatlar marketin kendi aktüel duyurusundaki ya da kataloğu yayımlayan haber '
+             f'sitesindeki fiyatlardır; şubeye göre değişebilir, stoklarla sınırlıdır. {AD} satış yapmaz.</p></section>')
+    return "".join(p)
+
+
+def aktuel_sayfasi(ana, market, kataloglar, marketler, guncelleme):
+    """index.html kopyası: kendi başlığı/adresi, kaynağında ürün listesi, açılışta Aktüel penceresi (market seçili)."""
+    yol = f"/aktuel/{slug(market)}/" if market else "/aktuel/"
+    ilk = kataloglar[0]
+    urun = sum(k["_adet"] for k in kataloglar)
+    if market:
+        baslik = f"{market} Aktüel Ürünler: {aktuel_tarih(ilk['tarihler'])} Kataloğu ve Fiyatları | {AD}"
+        aciklama = kisalt(f"{market} aktüel ürünler kataloğu: {len(kataloglar)} katalogda {urun} ürün, fiyatlarıyla. "
+                          f"Bu hafta {market}'de hangi ürünler var, kaç TL? Liste her gün güncellenir.", 158)
+        h1 = f"{market} aktüel ürünler ve bu haftanın kataloğu · "
+    else:
+        adlar = ", ".join(a for a, _y, _n, _u in marketler[:4])
+        baslik = f"Aktüel Ürünler Bu Hafta: {adlar} Katalogları | {AD}"
+        aciklama = kisalt(f"{adlar} aktüel katalogları tek sayfada: {urun} ürün, fiyatlarıyla. "
+                          "Bugün rafta olanlar ve bu hafta satışa çıkacaklar; liste her gün güncellenir.", 158)
+        h1 = "Marketlerin aktüel ürünleri ve bu haftanın katalogları · "
+    m = ana
+    m = re.sub(r"<head([^>]*)>", lambda x: f'<head{x.group(1)}><base href="/">', m, count=1)
+    m = re.sub(r"<title>.*?</title>", lambda _: f"<title>{e(baslik)}</title>", m, count=1, flags=re.S)
+    m = re.sub(r'<meta name="description" content="[^"]*">',
+               lambda _: f'<meta name="description" content="{e(aciklama)}">', m, count=1)
+    m = re.sub(r'<meta property="og:(title|description)" content="[^"]*">',
+               lambda x: f'<meta property="og:{x.group(1)}" content="{e(baslik if x.group(1) == "title" else aciklama)}">', m)
+    kirinti = [(AD, "/"), ("Aktüel", "/aktuel/")] + ([(market, yol)] if market else [])
+    ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+              {"@type": "ListItem", "position": i + 1, "name": a, "item": SITE + y} for i, (a, y) in enumerate(kirinti)]},
+          {"@context": "https://schema.org", "@type": "ItemList", "name": baslik, "numberOfItems": urun,
+           "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": f"{u[0]} · {u[1]}"}
+                               for i, u in enumerate(ilk["urunler"][:30])]}]
+    bas = (f'<link rel="canonical" href="{SITE}{yol}"> <meta name="robots" content="index, follow, max-image-preview:large"> '
+           f'<meta property="og:type" content="website"> <meta property="og:site_name" content="{AD}"> '
+           f'<meta property="og:locale" content="tr_TR"> <meta property="og:url" content="{SITE}{yol}"> '
+           f'<meta property="og:image" content="{KAPAK}"> <meta name="twitter:card" content="summary_large_image"> '
+           f'<script type="application/ld+json">{ld_json(ld)}</script>'
+           # adres çubuğuna #aktuel eklenir: market.js pencereyi kendisi açar; sonra o marketin çipi seçilir
+           '<script>(function(){if(location.hash)return;try{history.replaceState(history.state,"",location.pathname+'
+           'location.search+"#aktuel")}catch(e){location.hash="aktuel"}var m=' + json.dumps(market or "", ensure_ascii=False)
+           + ',n=0;if(!m)return;var t=setInterval(function(){var b=document.querySelector(\'#mk-katman [data-umarket="\'+m+\'"]\');'
+           'if(b){clearInterval(t);if(b.getAttribute("aria-pressed")!=="true")b.click()}else if(++n>80)clearInterval(t)},150)})();'
+           '</script>')
+    m = blok_degistir(m, BAS_ISARET, SON_ISARET, bas, "</head>")
+    m = m.replace('<span class="sr">Düşero: fiyatı gerçekten düşen ürünler · </span>', f'<span class="sr">{e(h1)}</span>', 1)
+    bolum = aktuel_bolum(market, kataloglar, marketler, guncelleme)
+    i = m.find(LBAS)
+    i = i if i >= 0 else m.find("</main>")
+    return yol, (m if i < 0 else m[:i] + bolum + " " + m[i:])
+
+
+def aktuel_sayfalari(an, guncelleme, yaz_=True):
+    """{yol: html} — ana sayfa işlendikten SONRA yazılır (kopyası olduğu için). yaz_=False: yalnız adresler."""
+    kataloglar = aktuel_oku(an)
+    if not kataloglar:
+        return {}
+    marketler = aktuel_marketleri(kataloglar)
+    if not yaz_:
+        return {y: None for y in ["/aktuel/"] + [m[1] for m in marketler]}
+    try:
+        with open(os.path.join(KOK, "index.html"), encoding="utf-8") as f:
+            ana = f.read()
+    except OSError:
+        return {}
+    sayfalar = dict([aktuel_sayfasi(ana, None, kataloglar, marketler, guncelleme)])
+    for ad, _yol, _n, _u in marketler:
+        sayfalar.update([aktuel_sayfasi(ana, ad, [k for k in kataloglar if k["market"] == ad], marketler, guncelleme)])
+    return sayfalar
+
+
 def main():
     if "--gerekirse" in sys.argv and gerek_yok():
         print("SEO · güncel, atlandı")
@@ -2127,6 +2291,8 @@ def main():
             yaz(f"/rapor/{k}/", RAPOR_YAZICI[k][0](r, baglam, v, tv, linkler_kat, linkler_mag))
             yazilan[f"/rapor/{k}/"] = "0.7"
     yazilan["/hakkinda/"] = "0.6"
+    for y in aktuel_sayfalari(an, guncelleme, yaz_=False):     # dosyalar ana sayfa işlendikten sonra yazılır (aşağıda)
+        yazilan[y] = "0.8"
 
     silinen = eskileri_temizle(set(yazilan))
 
@@ -2156,6 +2322,8 @@ def main():
         secili = {u["id"] for u in one_cikan}
         one_cikan += [u for u in tum if u["id"] not in secili][:ONE_CIKAN - len(one_cikan)]
     ana_sayfa_isle(linkler_kat, linkler_mag, one_cikan, set(magaza_adlari), guncelleme)
+    for y, h in aktuel_sayfalari(an, guncelleme).items():
+        yaz(y, h)
     yasal_isle()
     print(f"SEO · karşılaştırma: {len(kars_var)} ürün, {len(kars_uygun)} listede, {len(kars_tutarsiz)} tutarsız, "
           f"{len(kars_ayni)} aynı fiyat, {len(kars_alt)} kategori · kampanya: {len(kmp_suren)} süren, {len(kmp_gelen)} yaklaşan")
