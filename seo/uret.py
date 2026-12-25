@@ -5,7 +5,8 @@ veri.json'dan Google'ın JavaScript çalıştırmadan okuyabileceği statik sayf
   /indirimler/                      tüm kategori ve mağazaların merkezi (sayfalı: /indirimler/2/ …)
   /indirimler/<kategori-veya-magaza>/   (sayfalı: …/2/, …/3/ … en fazla SAYFA_EN_FAZLA sayfa)
   /kacirilmaz-firsatlar/  /cok-satanlar/
-  /kuponlar/  /kuponlar/<magaza>/   yalnızca verideki gerçek kupon kodlarından
+  /kuponlar/                        yalnızca verideki gerçek kupon kodlarından
+  /indirim-kodu/<magaza>/           ana sayfanın kopyası: kupon penceresi o mağaza seçili açılır (eski /kuponlar/<magaza>/)
   /hakkinda/                        Düşero nedir, nasıl çalışır?
   sitemap.xml  robots.txt  <indexnow-anahtarı>.txt
 Ayrıca index.html ve yasal.html'e canonical, Open Graph ve yapılandırılmış veri ekler
@@ -50,7 +51,7 @@ AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağu
          "Eylül", "Ekim", "Kasım", "Aralık"]
 # Bu klasörlerin altındaki sayfaları yalnızca bu betik üretir; artık üretilmeyen sayfalar silinir
 YONETILEN = ("indirimler", "kacirilmaz-firsatlar", "cok-satanlar", "kuponlar", "hakkinda", "fiyat-karsilastirma", "kampanyalar",
-             "rapor", "marka", "aktuel")
+             "rapor", "marka", "aktuel", "indirim-kodu")
 
 # Kategoriye özgü kısa tanıtımlar (Google'ın sayfayı ayırt etmesi için her sayfada farklı metin)
 KAT_METIN = {
@@ -1129,7 +1130,7 @@ def kupon_sayfasi_html(s, kuponlar, tum_kat, tum_mag, magaza_sayfalari, guncelle
                                if hedef else " Bu arada mağazalardaki gerçek fiyat düşüşlerine bakabilirsiniz.") + "</p>")
     mag_link = ""
     if magaza_sayfalari:
-        mag_link = (f'<h2>Kupon kodu olan mağazalar</h2>{link_listesi(magaza_sayfalari, s["yol"])}')
+        mag_link = (f'<h2>Mağazaya göre indirim kodları</h2>{link_listesi(magaza_sayfalari, s["yol"])}')
     ld = [kirinti_ld(kirinti),
           {"@context": "https://schema.org", "@type": "CollectionPage", "name": s["h1"], "description": s["aciklama"],
            "url": url, "inLanguage": "tr-TR", "dateModified": iso(guncelleme),
@@ -1958,6 +1959,130 @@ def aktuel_sayfalari(an, guncelleme, yaz_=True):
     return sayfalar
 
 
+# İndirim kodu sayfaları (25.12.2026): /indirim-kodu/<mağaza>/
+#   "trendyol indirim kodu" gibi aramalar için mağaza başına bir adres. Aktüel sayfaları gibi ANA SAYFANIN KENDİSİDİR
+#   (index.html kopyası): adres açılınca "Tüm kupon ve kampanyalar" penceresi o mağaza seçili gelir (app.js → #kod-<mağaza>);
+#   kodlar ve kampanyalar ayrıca sayfanın kaynağında düz yazı olarak durur. Hiçbir kod uydurulmaz: kodu olmayan mağazada
+#   bu açıkça yazılır. Kodu/kampanyası olan her mağaza ile aşağıdaki büyük mağazalar (kod olmasa da) sayfa alır.
+#   Eski /kuponlar/<mağaza>/ sayfalarının yerini alır (aynı konuda iki adres olmasın).
+KOD_SABIT = (("trendyol", "Trendyol"), ("hepsiburada", "Hepsiburada"), ("amazon", "Amazon"), ("n11", "n11"))
+KOD_STIL = ('<style>.kod-seo h2{margin:18px 0 6px}.kod-seo h3{margin:16px 0 6px;font-size:1rem}'
+            '.kod-seo ul.kod-liste{margin:0 0 8px;padding:0;list-style:none}'
+            '.kod-seo ul.kod-liste li{padding:8px 0;border-bottom:1px solid rgba(0,0,0,.08);font-size:.95rem}'
+            '.kod-seo ul.kod-liste code{font-weight:700;letter-spacing:.06em}.kod-seo .kod-not{font-size:.85rem;opacity:.8}</style>')
+
+
+def kod_magazalari(kupon_magaza, kampanya_magaza):
+    """[(anahtar, ad, yol, kuponlar, kampanyalar)] — sayfası açılacak mağazalar: en çok teklifi olan önce."""
+    m = {}
+    for kaynak, sira in ((kupon_magaza, 0), (kampanya_magaza, 1)):
+        for ad, ls in kaynak.items():
+            anahtar = next((k.get("magaza") for k in ls if k.get("magaza")), None) or slug(ad)
+            m.setdefault(anahtar, [ad, [], []])[1 + sira].extend(ls)
+    for anahtar, ad in KOD_SABIT:
+        m.setdefault(anahtar, [ad, [], []])
+    sabit = {a for a, _ in KOD_SABIT}
+    sirali = sorted(m.items(), key=lambda x: (-(len(x[1][1]) + len(x[1][2])), x[0] not in sabit, kucuk(x[1][0])))
+    return [(a, d[0], f"/indirim-kodu/{slug(d[0])}/", d[1], d[2]) for a, d in sirali if slug(d[0])]
+
+
+def kod_satiri(k, an):
+    """Kaynakta duran düz satır: teklif, koşul, kod, son gün (ne varsa)."""
+    if k.get("etiket"):
+        bas, alt = k["etiket"], k.get("baslik") or ""
+    else:
+        bas, alt = kupon_metni(k)
+    ek = [x for x in (k.get("ilk") and "ilk siparişe özel", k.get("uye") and "üyelere / ilk alışverişe",
+                      k.get("uygulama") and "uygulamada geçerli", k.get("yer") == "magaza" and "yalnızca mağazada",
+                      k.get("kosul"),
+                      k.get("son") and ("bugün son gün" if k["son"] - an < 86400 else f"son gün {gun_yazi(k['son'])}")) if x]
+    return ("<li><b>" + e(bas) + "</b>" + (f" · {e(alt)}" if alt else "")
+            + (f" · Kod: <code>{e(k['kod'])}</code>" if k.get("kod") else "")
+            + (f" <small>({e(', '.join(ek))})</small>" if ek else "") + "</li>")
+
+
+def kod_bolum(ad, kuponlar, kampanyalar, digerleri, magaza_sayfa, an, guncelleme):
+    p = [f'<section class="bolum seo-blok kod-seo" aria-labelledby="kod-seo-baslik">{KOD_STIL}',
+         f'<h2 id="kod-seo-baslik">{e(ad)} indirim kodu ve kampanyaları</h2>']
+    hepsi = list(kuponlar) + [k for k in kampanyalar if k.get("kod")] + [k for k in kampanyalar if not k.get("kod")]
+    if hepsi:
+        kodlu = sum(1 for k in hepsi if k.get("kod"))
+        p.append(f'<p>{e(ad)} için şu an {len(hepsi)} geçerli teklif var'
+                 + (f"; {kodlu} tanesi indirim kodlu" if kodlu else "; indirim kodu gerektirmeyen mağaza kampanyaları")
+                 + f'. Liste saatte bir yenilenir, tarihi geçen kendiliğinden çıkar. Son güncelleme: {e(tarih_yazi(guncelleme))}.</p>')
+        p.append('<ul class="kod-liste">' + "".join(kod_satiri(k, an) for k in hepsi) + "</ul>")
+    else:
+        p.append(f'<p>Şu an doğrulanmış {e(ad)} indirim kodu yok. Süresi dolmuş ya da uydurma kod göstermiyoruz; '
+                 f'yeni bir kod paylaşıldığında bu sayfada görünür. Son kontrol: {e(tarih_yazi(guncelleme))}.</p>')
+    if magaza_sayfa:
+        p.append(f'<p>Kod olsa da olmasa da: <a href="{magaza_sayfa}">{e(ad)} mağazasında fiyatı gerçekten düşen ürünler</a> '
+                 'fiyat geçmişine göre ölçülür.</p>')
+    if digerleri:
+        p.append("<h3>Diğer mağazaların indirim kodları</h3>" + link_listesi(
+            [{"kisa": "Tüm kupon ve kampanyalar", "yol": "/kuponlar/"}]
+            + [{"kisa": f"{a} indirim kodu", "yol": y} for a, y in digerleri]))
+    p.append(f'<p class="kod-not">{e(KUPON_KURAL)} {AD} satış yapmaz.</p></section>')
+    return "".join(p)
+
+
+def kod_sayfasi(ana, anahtar, ad, yol, kuponlar, kampanyalar, digerleri, magaza_sayfa, an, guncelleme, ay):
+    """index.html kopyası: kendi başlığı/adresi, kaynağında kod listesi, açılışta kupon penceresi (mağaza seçili)."""
+    n = len(kuponlar) + len(kampanyalar)
+    kodlu = len(kuponlar) + sum(1 for k in kampanyalar if k.get("kod"))
+    baslik = ilk_uygun([f"{ad} İndirim Kodu ve Kampanyaları, {ay} | {AD}", f"{ad} İndirim Kodu ve Kampanyaları | {AD}",
+                        f"{ad} İndirim Kodu | {AD}"], 70)
+    if n:
+        aciklama = kisalt(f"{ad} indirim kodu ve kampanyaları: şu an {n} geçerli teklif"
+                          + (f", {kodlu} tanesi kodlu" if kodlu else "") + ". Kampanya sayfası kontrol edilir, biten "
+                          f"listeden çıkar. {ad} mağazasında fiyatı gerçekten düşen ürünler de burada.", 158)
+    else:
+        aciklama = kisalt(f"{ad} indirim kodu: şu an doğrulanmış kod yok, uydurma kod göstermiyoruz. Yeni kod çıkınca bu "
+                          f"sayfaya düşer. {ad} mağazasında fiyatı gerçekten düşen ürünler burada.", 158)
+    m = ana
+    m = re.sub(r"<head([^>]*)>", lambda x: f'<head{x.group(1)}><base href="/">', m, count=1)
+    m = re.sub(r"<title>.*?</title>", lambda _: f"<title>{e(baslik)}</title>", m, count=1, flags=re.S)
+    m = re.sub(r'<meta name="description" content="[^"]*">',
+               lambda _: f'<meta name="description" content="{e(aciklama)}">', m, count=1)
+    m = re.sub(r'<meta property="og:(title|description)" content="[^"]*">',
+               lambda x: f'<meta property="og:{x.group(1)}" content="{e(baslik if x.group(1) == "title" else aciklama)}">', m)
+    kirinti = [(AD, "/"), ("İndirim kuponları", "/kuponlar/"), (f"{ad} indirim kodu", yol)]
+    ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+              {"@type": "ListItem", "position": i + 1, "name": a, "item": SITE + y} for i, (a, y) in enumerate(kirinti)]},
+          {"@context": "https://schema.org", "@type": "CollectionPage", "name": baslik, "description": aciklama,
+           "url": SITE + yol, "inLanguage": "tr-TR", "dateModified": iso(guncelleme),
+           "isPartOf": {"@type": "WebSite", "name": AD, "url": SITE + "/"}}]
+    bas = (f'<link rel="canonical" href="{SITE}{yol}"> <meta name="robots" content="index, follow, max-image-preview:large"> '
+           f'<meta property="og:type" content="website"> <meta property="og:site_name" content="{AD}"> '
+           f'<meta property="og:locale" content="tr_TR"> <meta property="og:url" content="{SITE}{yol}"> '
+           f'<meta property="og:image" content="{KAPAK}"> <meta name="twitter:card" content="summary_large_image"> '
+           f'<script type="application/ld+json">{ld_json(ld)}</script>'
+           # adres çubuğuna #kod-<mağaza> eklenir: app.js (hashAc) kupon penceresini o mağaza seçili açar
+           '<script>(function(){if(location.hash)return;var h="#kod-"+' + json.dumps(anahtar, ensure_ascii=False)
+           + ';try{history.replaceState(history.state,"",location.pathname+location.search+h)}catch(e){location.hash=h}})();'
+           '</script>')
+    m = blok_degistir(m, BAS_ISARET, SON_ISARET, bas, "</head>")
+    m = m.replace('<span class="sr">Düşero: fiyatı gerçekten düşen ürünler · </span>',
+                  f'<span class="sr">{e(ad)} indirim kodu ve kampanyaları · </span>', 1)
+    bolum = kod_bolum(ad, kuponlar, kampanyalar, digerleri, magaza_sayfa, an, guncelleme)
+    i = m.find(LBAS)
+    i = i if i >= 0 else m.find("</main>")
+    return yol, (m if i < 0 else m[:i] + bolum + " " + m[i:])
+
+
+def kod_sayfalari(magazalar, mag_yol, an, guncelleme, ay):
+    """{yol: html} — ana sayfa işlendikten SONRA yazılır (kopyası olduğu için)."""
+    try:
+        with open(os.path.join(KOK, "index.html"), encoding="utf-8") as f:
+            ana = f.read()
+    except OSError:
+        return {}
+    sayfalar = {}
+    for anahtar, ad, yol, kup, kmp in magazalar:
+        digerleri = [(a, y) for _k, a, y, _c, _m in magazalar if y != yol][:24]
+        sayfalar.update([kod_sayfasi(ana, anahtar, ad, yol, kup, kmp, digerleri, mag_yol.get(ad), an, guncelleme, ay)])
+    return sayfalar
+
+
 def main():
     if "--gerekirse" in sys.argv and gerek_yok():
         print("SEO · güncel, atlandı")
@@ -2001,11 +2126,13 @@ def main():
     kupon_magaza = {}
     for k in kuponlar:
         kupon_magaza.setdefault(k.get("magaza_ad") or k.get("magaza"), []).append(k)
-    kupon_yol = {ad: f"/kuponlar/{slug(ad)}/" for ad in kupon_magaza}
     kampanyalar = kampanyalari_ayikla(veri, guncelleme)
     kampanya_magaza = {}
     for k in kampanyalar:
         kampanya_magaza.setdefault(k.get("magaza_ad") or k.get("magaza"), []).append(k)
+    # mağaza başına indirim kodu sayfaları (/indirim-kodu/<mağaza>/); kupon bağlantıları artık buraya gider
+    kod_magaza = kod_magazalari(kupon_magaza, kampanya_magaza)
+    kupon_yol = {ad: yol for _a, ad, yol, _k, _m in kod_magaza if ad in kupon_magaza}
 
     # kategoriler
     katlar = {}
@@ -2259,24 +2386,12 @@ def main():
         yaz("/marka/", marka_dizini_html(marka_sayfa, guncelleme, v, tv, linkler_kat, linkler_mag))
         yazilan["/marka/"] = "0.6"
 
-    kupon_mag_link = [{"yol": k["yol"], "kisa": k["kisa"]} for k in kupon_alt]
+    kupon_mag_link = [{"yol": yol, "kisa": f"{ad} indirim kodu"} for _a, ad, yol, _k, _m in kod_magaza]
     yaz("/kuponlar/", kupon_sayfasi_html(kupon_ana, kuponlar, linkler_kat, linkler_mag, kupon_mag_link, guncelleme, v, tv,
                                          kampanyalar))
     yazilan["/kuponlar/"] = "0.7"
-    for k in kupon_alt:
-        ad = k["ad"]
-        n = len(kupon_magaza[ad])
-        s = {"yol": k["yol"], "kisa": f"{ad} kuponları", "h1": f"{ad} İndirim Kuponu ve Kupon Kodları",
-             "title": ilk_uygun([f"{ad} İndirim Kuponu ve Kupon Kodları, {ay} | {AD}",
-                                 f"{ad} İndirim Kuponu ve Kupon Kodları | {AD}", f"{ad} Kupon Kodları | {AD}"], 70),
-             "aciklama": kisalt(f"{ad} indirim kuponu ve kupon kodları: şu an {n} kod. Kodlar paylaşıldığı kampanya "
-                                f"sayfasında kontrol edilir; biten kod listeden çıkar. {ad} indirimleri de {AD}'da.", 160),
-             "giris": (f"{ad} için paylaşılan, süresi dolmamış kupon kodları ({n} kod). Kodun yanında paylaşıldığı saat, "
-                       "varsa alt limit, son gün ve kontrol durumu yazar."),
-             "ust": [("İndirim kuponları", "/kuponlar/")], "magaza_sayfa": mag_yol.get(ad), "magaza_ad": ad}
-        yaz(s["yol"], kupon_sayfasi_html(s, kupon_magaza[ad], linkler_kat, linkler_mag, kupon_mag_link, guncelleme, v, tv,
-                                         kampanya_magaza.get(ad, ())))
-        yazilan[s["yol"]] = "0.5"
+    for _a, _ad, yol, _k, _m in kod_magaza:                    # dosyalar ana sayfa işlendikten sonra yazılır (aşağıda)
+        yazilan[yol] = "0.6"
 
     yaz("/hakkinda/", hakkinda_html([(ad, len(ls)) for ad, ls in magaza_sirali], mag_yol, guncelleme, v, tv,
                                     linkler_kat, linkler_mag, rapor_var=bool(raporlar)))
@@ -2323,6 +2438,8 @@ def main():
         one_cikan += [u for u in tum if u["id"] not in secili][:ONE_CIKAN - len(one_cikan)]
     ana_sayfa_isle(linkler_kat, linkler_mag, one_cikan, set(magaza_adlari), guncelleme)
     for y, h in aktuel_sayfalari(an, guncelleme).items():
+        yaz(y, h)
+    for y, h in kod_sayfalari(kod_magaza, mag_yol, an, guncelleme, ay).items():
         yaz(y, h)
     yasal_isle()
     print(f"SEO · karşılaştırma: {len(kars_var)} ürün, {len(kars_uygun)} listede, {len(kars_tutarsiz)} tutarsız, "
