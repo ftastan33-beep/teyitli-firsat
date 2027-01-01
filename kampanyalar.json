@@ -1,0 +1,46 @@
+{
+ "_aciklama": "Kampanya takvimi: ana sayfadaki sağ paneldeki geri sayım (site/app.js) ve dusero.com/kampanyalar/ sayfası (site deposundaki seo/uret.py) bu dosyayı okur. Tarihler Türkiye saatiyle, bit dahil (o günün sonuna kadar). not: kısa ek bilgi; notGun verilirse o gün geçince not gösterilmez. Geçmiş kampanyalar kendiliğinden düşer.",
+ "kampanyalar": [
+  {
+   "ad": "Kasım indirimleri",
+   "bas": "2026-11-01",
+   "bit": "2026-11-30",
+   "not": "Black Friday: 27 Kasım",
+   "notGun": "2026-11-27"
+  },
+  {
+   "ad": "Yılbaşı indirimleri",
+   "bas": "2026-12-01",
+   "bit": "2026-12-31"
+  },
+  {
+   "ad": "Sevgililer Günü",
+   "bas": "2027-02-01",
+   "bit": "2027-02-14"
+  },
+  {
+   "ad": "Anneler Günü",
+   "bas": "2027-04-26",
+   "bit": "2027-05-09",
+   "not": "Anneler Günü: 9 Mayıs"
+  },
+  {
+   "ad": "Babalar Günü",
+   "bas": "2027-06-07",
+   "bit": "2027-06-20",
+   "not": "Babalar Günü: 20 Haziran"
+  },
+  {
+   "ad": "11.11 indirimleri",
+   "bas": "2027-11-11",
+   "bit": "2027-11-11"
+  },
+  {
+   "ad": "Kasım indirimleri",
+   "bas": "2027-11-12",
+   "bit": "2027-11-30",
+   "not": "Black Friday: 26 Kasım",
+   "notGun": "2027-11-26"
+  }
+ ]
+}
